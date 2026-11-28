@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import logging
+import math
 import os
 import subprocess
 from datetime import date, datetime, timedelta, timezone
@@ -14,7 +15,7 @@ from tempfile import TemporaryDirectory
 import pandas as pd
 
 from .config import ROOT, load_config
-from .economics import BASE, build_candidates
+from .economics import build_candidates, eligible_budget_base
 from .optimizer import optimize_cashback
 from .schemas import validate_predictions
 from .storage import publish, write_json
@@ -36,6 +37,9 @@ def _summary(recs, selected, segments, budget, info, options):
     covered = int(selected.user_id.nunique())
     spend = float(recs.expected_cashback_cost_rub.sum())
     profit = float(recs.incremental_profit_rub.sum())
+    status = info["solver_status"]
+    if info["mip_gap"] is not None:
+        status = f"{status} (mip_gap={info['mip_gap']})"
     return dict(
         total_budget_rub=budget,
         nominal_cost_rub=used,
@@ -57,13 +61,22 @@ def _summary(recs, selected, segments, budget, info, options):
         n_selected_offers=len(recs),
         n_submission_rows=count,
         optimizer=info["optimizer"],
-        solver_status=info["solver_status"],
+        solver_status=status,
         is_optimal=info["is_optimal"],
         objective_mode=options["objective_mode"],
         lambda_client_value=options["lambda_client_value"],
         risk_beta=options["risk_beta"],
-        is_budget_valid=True,
     )
+
+
+def _reconcile_budget(summary: dict, report: dict) -> None:
+    """Compare two representations in rubles after strict validator arithmetic."""
+    if report["budget_valid"] is not True:
+        raise ValueError("Official budget exceeded or unverified")
+    for field in ("total_budget_rub", "nominal_cost_rub"):
+        if not math.isclose(summary[field], report[field], rel_tol=0, abs_tol=1e-6):
+            raise ValueError(f"Budget mismatch for {field}: {summary[field]} vs {report[field]}")
+    summary["is_budget_valid"] = True
 
 
 def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = None) -> Path:
@@ -136,11 +149,10 @@ def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = Non
         users, monthly, quarter, segments, categories, rules, cutoff, meta["selected_model"]
     )
     cfg = dict(config, paths=dict(paths, raw_data=str(raw)))
+    bases = eligible_budget_base(ledger, segments, categories)
     candidates = build_candidates(quarter, ledger, segments, categories, cfg)
     budget = float(
-        ledger.loc[ledger.eligible.eq(1), BASE].sum()
-        * rules["evaluation_horizon_months"]
-        * rules["budget_share_of_organic_spend"]
+        bases.sum() * rules["evaluation_horizon_months"] * rules["budget_share_of_organic_spend"]
     )
     recs, info = optimize_cashback(
         candidates, budget, rules["max_categories_per_client_month"], config=cfg
@@ -181,6 +193,7 @@ def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = Non
         if not report["is_valid"]:
             raise ValueError(f"Validation failed: {report['errors']}")
         summary = _summary(recs, selected, segments, budget, info, config["optimization"])
+        _reconcile_budget(summary, report)
         counts = {csv_name: len(selected)}
         for name, frame in (
             ("segments", segments),

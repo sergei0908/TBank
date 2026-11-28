@@ -16,6 +16,37 @@ def _check_key(table: pd.DataFrame, key: list[str], name: str) -> None:
         raise ValueError(f"{name}: missing or duplicate key {key}")
 
 
+def eligible_budget_base(
+    ledger: pd.DataFrame, segments: pd.DataFrame, categories: pd.DataFrame
+) -> pd.Series:
+    """Validate the client/category ledger and return the catalog-eligible bases."""
+    pair = ["user_id", "category_id"]
+    _check_key(categories, ["category_id"], "categories")
+    _check_key(segments, ["user_id"], "segments")
+    flags = categories.set_index("category_id").eligible
+    if not flags.isin([0, 1]).all():
+        raise ValueError("Invalid category eligibility")
+    expected = ledger.category_id.map(flags)
+    valid = (
+        ledger.user_id.isin(segments.user_id)
+        & expected.notna()
+        & ledger.eligible.isin([0, 1])
+        & ledger.eligible.eq(expected)
+        & ~ledger.duplicated(pair)
+        & np.isfinite(ledger[BASE])
+        & ledger[BASE].ge(0)
+    ).fillna(False)
+    if not valid.all():
+        raise ValueError(f"Invalid budget ledger row: {ledger.loc[~valid].iloc[0].to_dict()}")
+    eligible = ledger.loc[expected.eq(1)]
+    allowed = flags.index[flags.eq(1)]
+    if len(eligible) != len(segments) * len(allowed):
+        grid = pd.MultiIndex.from_product([segments.user_id, allowed], names=pair)
+        missing = grid.difference(pd.MultiIndex.from_frame(eligible[pair]))
+        raise ValueError(f"Missing budget ledger pair: {missing[0]}")
+    return eligible[BASE]
+
+
 def build_candidates(
     predictions: pd.DataFrame,
     organic_spend: pd.DataFrame,

@@ -50,6 +50,27 @@ class OptimizerTest(unittest.TestCase):
                 self.assertLessEqual(picked.nominal_cost_rub.sum(), budget)
         pd.testing.assert_frame_equal(rows, original)
 
+    def test_free_offer_cannot_displace_better_singleton(self):
+        rows = table([(0, 1, 1, 0, 1), (0, 2, 1, 10, 100)])
+        best = max(
+            sum(rows.at[i, "score_rub"] for i in subset)
+            for n in range(len(rows) + 1)
+            for subset in itertools.combinations(rows.index, n)
+            if len(subset) <= 1 and sum(rows.at[i, "nominal_cost_rub"] for i in subset) <= 10
+        )
+        picked, info = optimize_cashback(rows, 10, 1)
+        self.assertEqual(picked.score_rub.sum(), best)
+        self.assertEqual(info["optimizer"], "milp")
+        self.assertTrue(info["is_optimal"])
+        inferior = SimpleNamespace(x=np.array([1, 0]), status=1, message="time limit", mip_gap=0.2)
+        with patch("src.optimizer.milp", return_value=inferior):
+            picked, info = optimize_cashback(rows, 10, 1)
+        self.assertEqual(picked.category_id.tolist(), [2])
+        self.assertEqual(info["objective_value"], best)
+        self.assertEqual(info["optimizer"], "greedy")
+        self.assertFalse(info["is_optimal"])
+        self.assertIsNone(info["mip_gap"])
+
     def test_fallback_and_budget_precision(self):
         rows = table([(0, 1, 1, 0.1, 2), (1, 2, 2, 0.2, 3), (0, 3, 1, 0, 1)])
         invalid = SimpleNamespace(x=np.ones(3), status=0, message="solver tolerance", mip_gap=0)

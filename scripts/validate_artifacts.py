@@ -9,7 +9,19 @@ from pathlib import Path
 def validate(manifest: Path) -> None:
     """Raise ValueError on a missing, out-of-directory or mismatched artifact."""
     root = manifest.resolve().parent
-    files = json.loads(manifest.read_text())["files"]
+    metadata = json.loads(manifest.read_text())
+    files = metadata["files"]
+    if "snapshot_path" in metadata:
+        run_id = metadata["run_id"]
+        if not run_id or Path(run_id).name != run_id or run_id in (".", ".."):
+            raise ValueError("Invalid snapshot run ID")
+        expected = Path("runs") / run_id
+        if metadata["snapshot_path"] != str(expected):
+            raise ValueError("Snapshot path differs from run ID")
+        snapshot = (root / expected).resolve()
+        if not snapshot.is_relative_to(root) or not snapshot.is_dir():
+            raise ValueError("Invalid snapshot directory")
+        root = snapshot
     if not files:
         raise ValueError("No files in manifest")
     for name, metadata in files.items():

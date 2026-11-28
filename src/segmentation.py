@@ -48,7 +48,7 @@ def _rule_labels(features: pd.DataFrame) -> np.ndarray:
     return labels
 
 
-def _quality(
+def clustering_quality(
     x: np.ndarray, labels: np.ndarray, method: str, **extra: object,
 ) -> dict:
     counts = pd.Series(labels).value_counts()
@@ -121,7 +121,7 @@ def fit_segments(
         with threadpool_limits(limits=1):
             for method, labels in baselines.items():
                 temporal, common = _period_ari(period_features, method, seed)
-                comparison.append(_quality(x, labels, method, temporal_ari=temporal,
+                comparison.append(clustering_quality(x, labels, method, temporal_ari=temporal,
                                            temporal_n_common=common))
             kmeans_fits = []
             for k in sorted(set(candidates)):
@@ -130,7 +130,7 @@ def fit_segments(
                 labels = _model(x, k, seed)
                 seed_scores = [adjusted_rand_score(labels, _model(x, k, s)) for s in (seed + 1, seed + 2)]
                 temporal, common = _period_ari(period_features, "kmeans", seed, k)
-                report = _quality(x, labels, "kmeans", k=k, seed_ari=float(min(seed_scores)),
+                report = clustering_quality(x, labels, "kmeans", k=k, seed_ari=float(min(seed_scores)),
                                   temporal_ari=temporal, temporal_n_common=common)
                 comparison.append(report)
                 if (report["min_group_size"] >= minimum and report["seed_ari"] >= 0.75

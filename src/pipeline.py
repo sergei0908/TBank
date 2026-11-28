@@ -37,6 +37,9 @@ def _summary(recs, selected, segments, budget, info, options):
     covered = int(selected.user_id.nunique())
     spend = float(recs.expected_cashback_cost_rub.sum())
     profit = float(recs.incremental_profit_rub.sum())
+    status = info["solver_status"]
+    if info["mip_gap"] is not None:
+        status = f"{status} (mip_gap={info['mip_gap']})"
     return dict(
         total_budget_rub=budget,
         nominal_cost_rub=used,
@@ -58,7 +61,7 @@ def _summary(recs, selected, segments, budget, info, options):
         n_selected_offers=len(recs),
         n_submission_rows=count,
         optimizer=info["optimizer"],
-        solver_status=info["solver_status"],
+        solver_status=status,
         is_optimal=info["is_optimal"],
         objective_mode=options["objective_mode"],
         lambda_client_value=options["lambda_client_value"],

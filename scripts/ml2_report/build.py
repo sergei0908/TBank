@@ -72,8 +72,7 @@ def main():
         "Проверь пути: нужны финальные ML2 и BE из одной цепочки.",
     )
     require(
-        ml["is_mock"] is False and be["is_mock"] is False
-        and ml["selected_model"] == MODEL,
+        ml["is_mock"] is False and be["is_mock"] is False and ml["selected_model"] == MODEL,
         "Требуется реальный запуск Statistical Uplift.",
     )
 
@@ -90,11 +89,12 @@ def main():
     stat = policies[MODEL]
 
     values = [
-        pop["delta_vs_behavior_rub"], stat["delta_vs_behavior_rub"],
+        pop["delta_vs_behavior_rub"],
+        stat["delta_vs_behavior_rub"],
         *stat["paired_95_ci_rub"],
     ]
     require(
-        np.allclose(values, [-127326, 1885, -55851, 56814], rtol=0, atol=.51)
+        np.allclose(values, [-127326, 1885, -55851, 56814], rtol=0, atol=0.51)
         and round(100 * pop["coverage"], 1) == 34.8
         and round(100 * stat["coverage"], 1) == 43.2,
         "Исторические оценки или покрытие расходятся с финальными метриками.",
@@ -107,7 +107,9 @@ def main():
         ci = pair["paired_95_ci_rub"]
         if ci is not None and np.allclose(
             [pair["delta_vs_behavior_rub"], *ci],
-            [15349, -24053, 64655], rtol=0, atol=.51,
+            [15349, -24053, 64655],
+            rtol=0,
+            atol=0.51,
         ):
             pair_split = caption
             break
@@ -116,13 +118,9 @@ def main():
     # Сценарный анализ. Используются готовые квартальные суммы и расходы BE.
     # Для Statistical Uplift неподдержанный неактивный слой уже имеет нулевой
     # эффект. Разрешение baseline_only меняет допуск, сохраняя денежный прогноз.
-    diag = pd.read_parquet(ml_file("segment_support.parquet")).set_index(
-        KEY, verify_integrity=True
-    )
+    diag = pd.read_parquet(ml_file("segment_support.parquet")).set_index(KEY, verify_integrity=True)
     evidence = pd.read_parquet(ml_file("treatment_support.parquet"))
-    active = evidence.loc[evidence.activity_2024.eq(True)].set_index(
-        KEY, verify_integrity=True
-    )
+    active = evidence.loc[evidence.activity_2024.eq(True)].set_index(KEY, verify_integrity=True)
     candidates = pd.read_parquet(be_file("candidates.parquet")).set_index(
         KEY, verify_integrity=True
     )
@@ -168,7 +166,7 @@ def main():
             )
             require(
                 selected_keys(selected) == selected_keys(published)
-                and abs(profit - budget["incremental_profit_rub"]) < .01,
+                and abs(profit - budget["incremental_profit_rub"]) < 0.01,
                 "При 25% выбор предложений или прибыль расходятся с финальным снимком.",
             )
 
@@ -178,9 +176,7 @@ def main():
 
     # Фактическая ставка каждой строки, включая контроль и нулевые расходы.
     bt = pd.read_parquet(ml_file("backtest_results.parquet"))
-    bt = bt[
-        bt.model_name.eq(MODEL) & bt.month.isin(["2025-08", "2025-09"])
-    ].copy()
+    bt = bt[bt.model_name.eq(MODEL) & bt.month.isin(["2025-08", "2025-09"])].copy()
     require(
         set(bt.month) == {"2025-08", "2025-09"}
         and not bt.duplicated(["user_id", "category_id", "month"]).any(),
@@ -195,9 +191,7 @@ def main():
     ref = holdout["models"][MODEL]
     require(
         len(bt) == ref["rows"]
-        and np.allclose(
-            [bt.absolute.mean(), bt.error.mean()], [ref["mae_rub"], ref["bias_rub"]]
-        ),
+        and np.allclose([bt.absolute.mean(), bt.error.mean()], [ref["mae_rub"], ref["bias_rub"]]),
         "Размер holdout, MAE или смещение расходятся с model_metrics.json.",
     )
 
@@ -206,12 +200,11 @@ def main():
         group = (
             bt.groupby(key)
             .agg(n=("error", "size"), mae_rub=("absolute", "mean"), bias_rub=("error", "mean"))
-            .rename_axis("id").reset_index()
+            .rename_axis("id")
+            .reset_index()
         )
         groups.append(group.assign(group_by=key))
-    errors = pd.concat(groups, ignore_index=True)[
-        ["group_by", "id", "n", "mae_rub", "bias_rub"]
-    ]
+    errors = pd.concat(groups, ignore_index=True)[["group_by", "id", "n", "mae_rub", "bias_rub"]]
 
     card_path = Path("docs/model_card.md")
     doc_path = Path("docs/ml2.md")
@@ -232,7 +225,8 @@ def main():
 
     support_summary = metrics["segment_support"]
     card = replace_paragraph(
-        card, "Сценарий проходит",
+        card,
+        "Сценарий проходит",
         "Сценарий проходит проверку при поддержанном активном слое и доле неактивных "
         "не выше 25%. Для неподдержанного неактивного слоя применяется baseline_only "
         "с нулевым эффектом и полной стоимостью кешбэка. "
@@ -241,9 +235,13 @@ def main():
         f"{int(diag.is_supported.sum())}. Условные интервалы рассчитаны для "
         f"{metrics['bootstrap']['positive_scenarios_with_intervals']} сценариев.",
     )
-    require(not published.category_id.isin([9, 22]).any(), "В финальной политике есть такси или путешествия.")
+    require(
+        not published.category_id.isin([9, 22]).any(),
+        "В финальной политике есть такси или путешествия.",
+    )
     card = replace_paragraph(
-        card, "Decision Engine",
+        card,
+        "Decision Engine",
         f"Decision Engine `{BE}` выбрал {len(published)} предложений для "
         f"{budget['n_clients_covered']} клиентов. В CSV {budget['n_submission_rows']} назначений. "
         f"Номинальная стоимость {money(budget['nominal_cost_rub'])} ₽ при лимите "
@@ -261,20 +259,35 @@ def main():
         "оценка чувствительна к редким крупным покупкам."
     )
     begin, end = "<!-- ml2-final-report -->", "<!-- /ml2-final-report -->"
-    block = "\n".join([
-        begin, "## Чувствительность к доле неактивных клиентов", "",
-        f"ML2 `{ML}`, BE `{BE}`. Сценарий — сегмент × категория × положительная ставка. "
-        "Порог относится к доле клиентов сегмента без положительных покупок в категории "
-        "за 2024 год. Во всех трёх расчётах зафиксированы прогнозы, бюджет и исключения "
-        "финального запуска. При 25% выбранные предложения и прибыль сверены со снимком BE.",
-        "", *table, "", "Предложения в формате сегмент / категория / ставка:", "", *actions,
-        "", "### Ошибки прогноза", "",
-        "Фактические назначения и контроль за август–сентябрь. Единица расчёта — "
-        "клиент × категория × месяц. Смещение = прогноз − факт; положительное значение "
-        "означает завышение расходов. [Таблица](../artifacts/runs/ml2_report/holdout_errors.csv) "
-        "и [график](../artifacts/runs/ml2_report/holdout_errors.png).",
-        "", "### Для слайда", "", slide, end,
-    ])
+    block = "\n".join(
+        [
+            begin,
+            "## Чувствительность к доле неактивных клиентов",
+            "",
+            f"ML2 `{ML}`, BE `{BE}`. Сценарий — сегмент × категория × положительная ставка. "
+            "Порог относится к доле клиентов сегмента без положительных покупок в категории "
+            "за 2024 год. Во всех трёх расчётах зафиксированы прогнозы, бюджет и исключения "
+            "финального запуска. При 25% выбранные предложения и прибыль сверены со снимком BE.",
+            "",
+            *table,
+            "",
+            "Предложения в формате сегмент / категория / ставка:",
+            "",
+            *actions,
+            "",
+            "### Ошибки прогноза",
+            "",
+            "Фактические назначения и контроль за август–сентябрь. Единица расчёта — "
+            "клиент × категория × месяц. Смещение = прогноз − факт; положительное значение "
+            "означает завышение расходов. [Таблица](../artifacts/runs/ml2_report/holdout_errors.csv) "
+            "и [график](../artifacts/runs/ml2_report/holdout_errors.png).",
+            "",
+            "### Для слайда",
+            "",
+            slide,
+            end,
+        ]
+    )
     doc = read_json(doc_path)
     require(doc.count(begin) == doc.count(end) <= 1, "Повреждены маркеры в docs/ml2.md.")
     if begin in doc:
@@ -288,10 +301,10 @@ def main():
         fig, axes = plt.subplots(1, 2, figsize=(12, 8), layout="constrained")
         for ax, group, title in zip(axes, groups, ["Сегменты", "Категории"]):
             pos = np.arange(len(group))
-            ax.barh(pos - .19, group.mae_rub, height=.36, label="MAE")
-            ax.barh(pos + .19, group.bias_rub, height=.36, label="Смещение")
+            ax.barh(pos - 0.19, group.mae_rub, height=0.36, label="MAE")
+            ax.barh(pos + 0.19, group.bias_rub, height=0.36, label="Смещение")
             ax.set_yticks(pos, labels=group.id.astype(str))
-            ax.axvline(0, color="black", linewidth=.7)
+            ax.axvline(0, color="black", linewidth=0.7)
             ax.set(title=title, xlabel="₽ на клиент × категорию × месяц")
             ax.legend()
         fig.suptitle("Statistical Uplift · август–сентябрь 2025 · смещение = прогноз − факт")
@@ -302,7 +315,8 @@ def main():
 
         OUTPUT.mkdir(parents=True, exist_ok=True)
         for name, target in [
-            ("card.md", card_path), ("doc.md", doc_path),
+            ("card.md", card_path),
+            ("doc.md", doc_path),
             ("holdout_errors.csv", OUTPUT / "holdout_errors.csv"),
             ("holdout_errors.png", OUTPUT / "holdout_errors.png"),
         ]:

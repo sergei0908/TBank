@@ -1,0 +1,15 @@
+{
+  "independent_budget_rub": 383128.15,
+  "pipeline_budget_rub": 383128.15,
+  "budget_difference_rub": 0.003087,
+  "budget_matches": true,
+  "nominal_cost_verified": null,
+  "expected_cashback_verified": null,
+  "incremental_profit_verified": null,
+  "segment_consistency_verified": null,
+  "baseline_comparison_verified": null,
+  "warnings": [
+    "budget rule: 0.2500% x 3 months x monthly organic base 51,083,753.75 RUB (2024, amount>0, eligible, error rows included, /12)",
+    "T7 fields stay null until recommendations.parquet and submission.csv exist"
+  ]
+}

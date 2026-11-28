@@ -35,7 +35,7 @@ jobs:
       - name: Run tests and smoke-test batch
         run: |
           docker run --rm --network none -v "$PWD/hackathon_cashback:/work/hackathon_cashback:ro" tbank-batch:tested python -m unittest discover -s tests
-          docker run --rm --network none tbank-batch:tested sh -ec 'python train.py && test -s outputs/submission.csv && test -s outputs/metrics.json'
+          docker run --rm --network none tbank-batch:tested sh -ec 'python scripts/train_practice.py && test -s outputs/submission.csv && test -s outputs/metrics.json'
       - name: Export tested release image
         if: inputs.export_image
         run: docker save tbank-batch:tested | gzip > "$RUNNER_TEMP/image.tar.gz"

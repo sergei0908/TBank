@@ -1,6 +1,6 @@
 # ML-хакатон «Коллаб» × Т-Банк
 
-Стартовый проект для командной репетиции. По умолчанию `train.py` генерирует синтетические данные и сравнивает частоту принятия по типу предложения с CatBoost на хронологической валидации.
+Стартовый проект для командной репетиции. По умолчанию `scripts/train_practice.py` генерирует синтетические данные и сравнивает частоту принятия по типу предложения с CatBoost на хронологической валидации.
 
 ## Развёртывание в Docker
 
@@ -43,7 +43,7 @@ docker compose run --rm --no-build batch
 Если установлен `uv`, он может подобрать Python 3.12 и поставить те же зависимости в отдельное окружение:
 
 ```powershell
-uv run --no-project --python 3.12 --with-requirements requirements.txt python train.py
+uv run --no-project --python 3.12 --with-requirements requirements.txt python scripts/train_practice.py
 ```
 
 ## Свои учебные данные

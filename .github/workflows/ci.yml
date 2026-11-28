@@ -1,9 +1,13 @@
-name: Build, test and publish
+name: CI
 on:
   push:
     branches: ['**']
-    tags: ['v[0-9]*']
   pull_request:
+  workflow_call:
+    inputs:
+      export_image:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -33,32 +37,11 @@ jobs:
           docker run --rm --network none -v "$PWD/hackathon_cashback:/work/hackathon_cashback:ro" tbank-batch:tested python -m unittest discover -s tests
           docker run --rm --network none tbank-batch:tested sh -ec 'python train.py && test -s outputs/submission.csv && test -s outputs/metrics.json'
       - name: Export tested release image
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: inputs.export_image
         run: docker save tbank-batch:tested | gzip > "$RUNNER_TEMP/image.tar.gz"
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: inputs.export_image
         with:
           name: release-image
           path: ${{ runner.temp }}/image.tar.gz
           retention-days: 1
-
-  publish:
-    needs: verify
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      contents: read
-      packages: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-image
-      - name: Publish tested image to GHCR
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          docker load -i image.tar.gz
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker tag tbank-batch:tested "$image:$GITHUB_REF_NAME"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:$GITHUB_REF_NAME"

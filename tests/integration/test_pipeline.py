@@ -1,6 +1,7 @@
 """Check acceptance, publication and rollback boundaries for one decision run."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -108,6 +109,43 @@ class DecisionPipelineTests(unittest.TestCase):
                 _reconcile_budget(summary, report)
         with self.assertRaisesRegex(ValueError, "budget exceeded"):
             _reconcile_budget(report, dict(report, budget_valid=False))
+
+    def test_interrupted_publication_reads_one_snapshot(self):
+        first = run_pipeline(self.config, mock=True)
+        destination = self.mock / "decision"
+        pointer = destination / "manifest.json"
+        old_pointer = pointer.read_bytes()
+        names = ("preview.csv", "budget_summary.json")
+        old = {name: digest(first.parent / name) for name in names}
+        self.update_table(
+            "organic_spend", lambda f: f.assign(organic_monthly_spend_validator_rub=100.0)
+        )
+        replace = os.replace
+
+        def interrupt(source, target):
+            if target == destination / "budget_summary.json":
+                raise OSError("interrupted publication")
+            replace(source, target)
+
+        with patch("src.storage.os.replace", side_effect=interrupt):
+            with self.assertRaisesRegex(OSError, "interrupted publication"):
+                run_pipeline(self.config, mock=True)
+        self.assertEqual(pointer.read_bytes(), old_pointer)
+        self.assertNotEqual(digest(destination / names[0]), old[names[0]])
+        self.assertEqual(digest(destination / names[1]), old[names[1]])
+        validate(pointer)
+        for name in names:
+            self.assertEqual(
+                digest(destination / json.loads(old_pointer)["snapshot_path"] / name), old[name]
+            )
+
+        second = run_pipeline(self.config, mock=True)
+        validate(pointer)
+        current = destination / json.loads(pointer.read_text())["snapshot_path"]
+        self.assertEqual(current, second.parent)
+        for name in names:
+            self.assertNotEqual(digest(current / name), old[name])
+            self.assertEqual(digest(current / name), digest(destination / name))
 
     def test_incomplete_grid_preserves_last_result(self):
         previous = run_pipeline(self.config, mock=True)

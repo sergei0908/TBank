@@ -86,7 +86,7 @@ python -m unittest discover -s tests
 Читать результаты следует по пути, который напечатал процесс. В каталоге снимка находятся
 сегменты, прогнозы для дашборда, кандидаты, рекомендации, клиентские назначения, бюджет и отчёт.
 Демофайл называется `preview.csv`. Путь к последнему демоснимку также указан в
-`artifacts/mock/decision/manifest.json` в поле `snapshot_path`.
+`artifacts/mock/decision/manifest.json` в поле `snapshot_path`. При чтении нескольких файлов загрузите общий manifest один раз и откройте все файлы из указанного каталога запуска. Команда `python scripts/validate_artifacts.py artifacts/mock/decision/manifest.json` проверяет контрольные суммы этого снимка даже во время следующей публикации.
 
 Для реального прогона:
 

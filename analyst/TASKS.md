@@ -2,7 +2,7 @@
 
 Задачи аналитика по AGENTS.md §17–18 и CONTRACTS.md §12–13. Общий `TASKS.md` команды ведёт PM.
 
-Обновлено: 2026-11-28 13:55. Профиль: `segment_quarter`, контракт 1.1.0.
+Обновлено: 2026-11-28 14:40. Профиль: `segment_quarter`, контракт 1.1.0.
 
 | # | Задача | Артефакт | Зависит от | Срок | Статус |
 |---|---|---|---|---|---|
@@ -12,11 +12,11 @@
 | T4 | Клиентская аналитика (§17.2) | раздел в `business_insights.md` + charts | ML1 panel, segments | 13:15 | TODO |
 | T5 | Анализ кампаний (§17.3): баланс групп, эффект treatment vs control по ставкам/категориям/сегментам, экономика | `notebooks/t5_campaign_analysis.py`, `artifacts/analytics/campaign_*`, `charts/campaign_*.png` | ML1 panel, segments | 13:45 | DONE |
 | T6 | Дашборд v1: раздел «Решение Q4» на снимке BE (Обзор, Стратегия, Реакция на ставку, Сегменты, Проверки, What-if-заглушка) + раздел «История» на реальных данных (Сегменты 2024, Эффект кешбэка); фильтры; DEMO-плашка | `dashboard/` | BE снимок, ML1, T5 | 14:00 | DONE (решение — на mock до ML2) |
-| T7 | Дашборд к защите: сверка предложений с историей на «Стратегии» (⚠️), таблица проверок T8 на «Проверках», сверка только для своего run_id | `dashboard/`, `notebooks/t8_economics_validation.py` | BE, T8 | 15:30 | DONE (обновить после финального снимка) |
-| T8 | Независимая проверка экономики (§17.4) снимка decision-76db516ce5196a6d: 7/7 проверок ✅; предупреждение: 4 из 9 предложений (69% прибыли) убыточны по истории | `notebooks/t8_economics_validation.py`, `artifacts/analytics/economics_validation.json`, `.md`, `economics_crosscheck.parquet` | BE, ML2 | 16:15 | DONE |
-| T9 | Поддержка ML2 (§17.6): временная валидация, residuals, калибровка | заметки + charts | ML2 | 16:15 | TODO |
-| T10 | Бизнес-выводы (§17.5): 9 выводов по шаблону §12.2, числа из артефактов | `notebooks/t10_business_insights.py`, `artifacts/analytics/business_insights.md`, `charts/insight_*.png` | T3, T5, T8, ML1 | 16:30 | DONE |
-| T11 | Сценарий 2-минутного демо + резервные скриншоты 7 страниц (снимок decision-76db516ce5196a6d) | `artifacts/analytics/demo_script.md`, `charts/dashboard_*.png` | T7 | 16:45 | IN_PROGRESS: переснять на финальном снимке |
+| T7 | Дашборд к защите: сверка с историей на «Стратегии», T8 и T9 на «Проверках» (только для своего run_id), таблицы модели ML2 вместо сырого JSON, «Реакция на ставку» открывается на выбранном предложении | `dashboard/` | BE, ML2, T8, T9 | 15:30 | DONE |
+| T8 | Независимая проверка экономики (§17.4) финального снимка decision-bf53cf53bb7ed4aa: 7/7 ✅, конфликтов с историей нет (Рестораны 1%, сегм. 2: модель 6,5 ₽, история 6,1 ₽ на клиента-месяц). Прошлый снимок decision-76db516ce5196a6d: 4 из 9 предложений убыточны по истории → такси и путешествия исключены ML2 | `notebooks/t8_economics_validation.py`, `artifacts/analytics/economics_validation.json`, `.md`, `economics_crosscheck.parquet` | BE, ML2 | 16:15 | DONE |
+| T9 | Проверка модели ML2 (§17.6): временное разбиение, 3 метода, метрики пересчитаны из backtest и совпали, калибровка, политики; предупреждения: эффект сегмента 2 из пула (7 своих назначений), расхождение model_card с model_metrics | `notebooks/t9_model_review.py`, `artifacts/analytics/model_review.json`, `.md`, `charts/model_review_residuals.png` | ML2 | 16:15 | DONE |
+| T10 | Бизнес-выводы (§17.5): 9 выводов по шаблону §12.2, числа из артефактов; вывод 7 — по финальному снимку | `notebooks/t10_business_insights.py`, `artifacts/analytics/business_insights.md`, `charts/insight_*.png` | T3, T5, T8, T9, ML1 | 16:30 | DONE |
+| T11 | Сценарий 2-минутного демо + резервные скриншоты 7 страниц на финальном снимке decision-bf53cf53bb7ed4aa | `artifacts/analytics/demo_script.md`, `charts/dashboard_*.png` | T7 | 16:45 | DONE (прогон с таймером — PM) |
 
 ## Детали
 
@@ -31,5 +31,6 @@
 ## Открытые вопросы
 
 - `data_v1/` перенесён тимлидом в `artifacts/analytics/legacy_v1/`.
-- `streamlit`, `plotly` нет в `requirements.txt` — согласовать с BE.
-- Блокер T7/T8: нет прогнозов ML2 (`src/uplift.py`, `src/forecast.py` — заглушки).
+- `streamlit`, `plotly` добавлены BE в `requirements.txt` — закрыто.
+- ML2: `docs/model_card.md` указывает Popularity Policy −124 608 ₽ (покрытие 35,3%), а `model_metrics.json` запуска ml2-f5594c456523da76 — −106 110 ₽ (22,3%). Обновить карточку.
+- Файлы ML2 для дашборда (`model_metrics.json`, `backtest_results.parquet`, `treatment_support.parquet`) лежат в `artifacts/` локально, в git не попадают (§16).

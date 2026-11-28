@@ -26,6 +26,33 @@ def fmt(x: float, d: int = 0) -> str:
     return f"{x:,.{d}f}".replace(",", " ")
 
 
+def taxi_history(processed: Path, cats: pd.DataFrame, rate: int = 1) -> dict:
+    """Прибыль Такси на клиента-месяц по истории 2025: без поправки и с поправкой на базу (T5)."""
+    cols = ["month", "category_id", "spend_rub", "cashback_rub", "rate_pct", "is_treated"]
+    cols += ["eligible", "is_training_eligible", "organic_monthly_spend_rub"]
+    taxi_id = int(cats.index[cats["name"] == "Такси"][0])
+    p = pd.read_parquet(processed / "panel.parquet", columns=cols)
+    q = p[
+        p["month"].ge("2025-01")
+        & p["eligible"]
+        & p["is_training_eligible"]
+        & p["category_id"].eq(taxi_id)
+    ].copy()
+    q["z"] = q["spend_rub"] - q["organic_monthly_spend_rub"]
+    q["act"] = q["organic_monthly_spend_rub"].gt(0)
+    ctrl = (
+        q[~q["is_treated"]]
+        .groupby(["month", "act"])
+        .agg(cz=("z", "mean"), cs=("spend_rub", "mean"))
+    )
+    t = q[q["rate_pct"] == rate].join(ctrl, on=["month", "act"]).dropna(subset=["cz"])
+    mc, cb = float(cats.loc[taxi_id, "m_c"]), float(t["cashback_rub"].mean())
+    return {
+        "raw": mc * float((t["spend_rub"] - t["cs"]).mean()) - cb,
+        "adjusted": mc * float((t["z"] - t["cz"]).mean()) - cb,
+    }
+
+
 def load(art: Path, processed: Path, raw: Path) -> dict:
     an = art / "analytics"
 
@@ -35,9 +62,11 @@ def load(art: Path, processed: Path, raw: Path) -> dict:
     panel = pd.read_parquet(
         processed / "panel.parquet", columns=["month", "category_id", "spend_rub"]
     )
+    cats = pd.read_csv(raw / "categories.csv", sep=";").set_index("category_id")
     return {
         "dq": js(an / "data_quality_findings.json"),
         "econ": js(an / "economics_validation.json"),
+        "review": js(an / "model_review.json"),
         "rate": pd.read_parquet(an / "campaign_effect_rate.parquet"),
         "cat_rate": pd.read_parquet(an / "campaign_effect_category_rate.parquet"),
         "balance": pd.read_parquet(an / "campaign_balance.parquet"),
@@ -48,7 +77,8 @@ def load(art: Path, processed: Path, raw: Path) -> dict:
         "cat_profiles": pd.read_parquet(art / "segment_category_profiles.parquet"),
         "segments": pd.read_parquet(art / "segments.parquet"),
         "panel_2024": panel[panel["month"] < "2025-01"],
-        "cats": pd.read_csv(raw / "categories.csv", sep=";").set_index("category_id"),
+        "cats": cats,
+        "taxi": taxi_history(processed, cats),
     }
 
 
@@ -182,12 +212,10 @@ def build(d: dict, files: dict) -> str:
             "Малые выборки (около 100–140 назначений на комбинацию); интервалы занижены.",
         )
     )
-    taxi = cross[cross["category_name"] == "Такси"] if cross is not None else pd.DataFrame()
+    taxi = d["taxi"]
     taxi_txt = (
-        f" Для Такси 1%: прибыль {fmt(taxi['hist_profit_raw_rub'].iloc[0], 1)} ₽ без поправки и "
-        f"{fmt(taxi['hist_profit_adjusted_rub'].iloc[0], 1)} ₽ с поправкой на базу клиента."
-        if len(taxi)
-        else ""
+        f" Для Такси 1%: прибыль {fmt(taxi['raw'], 1)} ₽ без поправки и "
+        f"{fmt(taxi['adjusted'], 1)} ₽ с поправкой на базу клиента."
     )
     out.append(
         insight(
@@ -248,22 +276,61 @@ def build(d: dict, files: dict) -> str:
     )
     if cross is not None and econ:
         conflict = cross[cross["conflict"]]
-        share = conflict["model_profit_rub"].sum() / cross["model_profit_rub"].sum()
-        out.append(
-            insight(
-                7,
-                "Итоговая стратегия валидна, но большая часть прогнозной прибыли не подтверждается историей",
-                "Прогнозная прибыль выбранных предложений согласуется с историческим эффектом.",
-                "Снимок решений BE, прогнозы ML2, история кампаний 2025.",
-                "Независимый пересчёт экономики и сверка каждого предложения с историей (T8).",
-                f"Арифметика и правила подтверждены: бюджет {fmt(econ.get('independent_budget_rub', 0))} ₽, "
-                f"все проверки пройдены. При этом {len(conflict)} из {len(cross)} предложений "
-                f"({share:.0%} прогнозной прибыли) убыточны по истории с поправкой на базу.",
-                "Перед финальной сдачей нужна осторожная версия стратегии без спорных "
-                "предложений — меньше прогнозной прибыли, но меньше риск убытка.",
-                "Сверка с историей — по категории и ставке; на уровне сегмента данных мало.",
+        if len(conflict):
+            share = conflict["model_profit_rub"].sum() / cross["model_profit_rub"].sum()
+            out.append(
+                insight(
+                    7,
+                    "Стратегия валидна, но большая часть прогнозной прибыли не подтверждается "
+                    "историей",
+                    "Прогнозная прибыль выбранных предложений согласуется с историческим эффектом.",
+                    "Снимок решений BE, прогнозы ML2, история кампаний 2025.",
+                    "Независимый пересчёт экономики и сверка каждого предложения с историей (T8).",
+                    f"Арифметика и правила подтверждены: бюджет "
+                    f"{fmt(econ.get('independent_budget_rub', 0))} ₽, все проверки пройдены. "
+                    f"При этом {len(conflict)} из {len(cross)} предложений ({share:.0%} "
+                    "прогнозной прибыли) убыточны по истории с поправкой на базу.",
+                    "Перед финальной сдачей нужна осторожная версия стратегии без спорных "
+                    "предложений — меньше прогнозной прибыли, но меньше риск убытка.",
+                    "Сверка с историей — по категории и ставке; на уровне сегмента данных мало.",
+                )
             )
-        )
+        else:
+            review = d.get("review", {})
+            offers = "; ".join(
+                f"{r.category_name} {r.rate_pct}% для сегмента {r.segment_id}: модель "
+                f"{r.model_profit_per_client_month_rub:.1f} ₽, история 2025 с поправкой "
+                f"{r.hist_profit_adjusted_rub:.1f} ₽ на клиента в месяц "
+                f"({fmt(r.hist_n_treated)} назначений)"
+                for r in cross.itertuples()
+            )
+            pop = review.get("popularity_holdout_profit_rub")
+            pop_text = (
+                f" Для сравнения: раздача всего бюджета по популярным категориям на "
+                f"август–сентябрь 2025 дала {fmt(pop)} ₽."
+                if pop is not None
+                else ""
+            )
+            out.append(
+                insight(
+                    7,
+                    "Финальная стратегия осторожная: только предложения, подтверждённые историей",
+                    "Выбранные предложения окупаются не только в прогнозе, но и на истории 2025.",
+                    "Снимок решений BE, прогнозы и backtest ML2, история кампаний 2025.",
+                    "Независимый пересчёт экономики (T8), проверка модели (T9), сверка каждого "
+                    "предложения с историей.",
+                    f"Бюджет {fmt(econ.get('independent_budget_rub', 0))} ₽, все проверки T8 и "
+                    f"T9 пройдены, конфликтов с историей нет. Выбрано предложений: "
+                    f"{len(cross)}. {offers}. Такси 1% и путешествия 2% исключены как "
+                    f"неподтверждённые.{pop_text}",
+                    "Кешбэк в среднем убыточен, поэтому банк берёт небольшую подтверждённую "
+                    "прибыль вместо риска крупного убытка. Неиспользованный бюджет — резерв для "
+                    "контролируемого теста новых ставок.",
+                    f"Эффект для сегмента взят из пула сегментов той же категории и ставки "
+                    f"(предложений с пулом: {review.get('selected_offers_pooled', '—')}); "
+                    "интервал прогнозной прибыли включает ноль.",
+                )
+            )
     out.append(
         insight(
             8,

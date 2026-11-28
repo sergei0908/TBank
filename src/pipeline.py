@@ -24,6 +24,7 @@ from .validation import (
     build_selected_offers,
     build_submission,
     export_submission,
+    validate_dashboard_totals,
     validate_submission,
 )
 
@@ -79,7 +80,14 @@ def _reconcile_budget(summary: dict, report: dict) -> None:
     summary["is_budget_valid"] = True
 
 
-def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = None) -> Path:
+def run_pipeline(
+    config: dict,
+    *,
+    mock: bool = False,
+    handoff: Path | None = None,
+    exclude_categories: tuple[int, ...] = (),
+    legacy_inclusive_as_of: bool = False,
+) -> Path:
     """Validate ML inputs, optimize one quarterly policy and publish a checked result manifest."""
     paths = config["paths"]
     artifacts = ROOT / paths["artifacts"]
@@ -146,11 +154,25 @@ def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = Non
     users, monthly, quarter = (tables[name] for name in PREDICTIONS)
     segments, ledger = tables["segments"], tables["organic_spend"]
     validate_predictions(
-        users, monthly, quarter, segments, categories, rules, cutoff, meta["selected_model"]
+        users,
+        monthly,
+        quarter,
+        segments,
+        categories,
+        rules,
+        cutoff if legacy_inclusive_as_of else periods["history_end_exclusive"],
+        meta["selected_model"],
     )
     cfg = dict(config, paths=dict(paths, raw_data=str(raw)))
     bases = eligible_budget_base(ledger, segments, categories)
     candidates = build_candidates(quarter, ledger, segments, categories, cfg)
+    excluded = sorted(set(exclude_categories))
+    if excluded:
+        if not set(excluded).issubset(categories.category_id):
+            raise ValueError(f"Unknown scenario categories: {excluded}")
+        mask = candidates.category_id.isin(excluded)
+        candidates.loc[mask, "is_candidate"] = False
+        candidates.loc[mask, "exclusion_reason"] = "excluded_by_scenario"
     budget = float(
         bases.sum() * rules["evaluation_horizon_months"] * rules["budget_share_of_organic_spend"]
     )
@@ -159,6 +181,8 @@ def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = Non
     )
     selected = build_selected_offers(recs, segments, users, ledger, categories)
     destination = artifacts / "mock" / "decision" if mock else artifacts
+    if excluded:
+        destination = destination / "scenarios" / ("exclude-" + "-".join(map(str, excluded)))
     if (
         destination.resolve() == manifest_path.parent.resolve()
         and manifest_path.name == "manifest.json"
@@ -206,6 +230,8 @@ def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = Non
             filename = name + ".parquet"
             frame.to_parquet(stage / filename, index=False)
             counts[filename] = len(frame)
+        validate_dashboard_totals(stage, csv_name, summary)
+        report["dashboard_consistency"] = True
         for name, data in (("budget_summary.json", summary), ("validation_report.json", report)):
             write_json(stage / name, data)
             counts[name] = 1
@@ -221,12 +247,17 @@ def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = Non
         cfg_hash = hashlib.sha256(
             json.dumps(config, sort_keys=True, default=str).encode()
         ).hexdigest()
-        identity = json.dumps([revision, meta["run_id"], inputs_hash, cfg_hash], sort_keys=True)
+        identity = json.dumps(
+            [revision, meta["run_id"], inputs_hash, cfg_hash, excluded, legacy_inclusive_as_of],
+            sort_keys=True,
+        )
         manifest = dict(
             meta,
             run_id=("demo-" if mock else "decision-")
             + hashlib.sha256(identity.encode()).hexdigest()[:16],
             input_run_id=meta["run_id"],
+            excluded_category_ids=excluded,
+            legacy_inclusive_as_of=legacy_inclusive_as_of,
             git_commit=revision,
             raw_data_hash=meta.get("raw_data_hash"),
             random_state=config["project"]["random_state"],
@@ -235,7 +266,11 @@ def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = Non
             created_at=datetime.now(timezone.utc).isoformat(),
         )
         output = publish(
-            stage, destination, manifest, counts, None if mock else ROOT / paths["submission"]
+            stage,
+            destination,
+            manifest,
+            counts,
+            None if mock or excluded else ROOT / paths["submission"],
         )
         LOG.info(
             "%s: %d recommendations, %d client offers; %s",
@@ -258,7 +293,21 @@ if __name__ == "__main__":
     )
     parser.add_argument("--submission", type=Path, help="Destination for the verified final CSV")
     parser.add_argument("--config", type=Path, default=ROOT / "configs/config.yaml")
+    parser.add_argument(
+        "--exclude-categories",
+        nargs="+",
+        type=int,
+        default=(),
+        help="Publish an isolated scenario excluding these category IDs",
+    )
+    parser.add_argument(
+        "--legacy-inclusive-as-of",
+        action="store_true",
+        help="Replay a handoff produced with the old inclusive forecast date",
+    )
     args = parser.parse_args()
+    if args.exclude_categories and args.submission:
+        parser.error("Scenario CSV is published inside its own snapshot")
     config = load_config(args.config)
     if args.submission:
         config["paths"]["submission"] = str(args.submission)
@@ -266,4 +315,10 @@ if __name__ == "__main__":
         from scripts.generate_mock_data import generate
 
         generate(ROOT / config["paths"]["artifacts"] / "mock")
-    run_pipeline(config, mock=args.mock, handoff=args.handoff)
+    run_pipeline(
+        config,
+        mock=args.mock,
+        handoff=args.handoff,
+        exclude_categories=args.exclude_categories,
+        legacy_inclusive_as_of=args.legacy_inclusive_as_of,
+    )

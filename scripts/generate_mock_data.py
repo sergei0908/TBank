@@ -154,7 +154,7 @@ def generate(folder: Path) -> Path:
         .loc[[1, 5]]
         .reset_index()
     )
-    tables = _tables(categories, rules["rate_grid_pct"], months, cutoff)
+    tables = _tables(categories, rules["rate_grid_pct"], months, periods["history_end_exclusive"])
     folder.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=folder) as temp:
         stage = Path(temp)

@@ -132,6 +132,39 @@ def build_selected_offers(
     )
 
 
+def validate_dashboard_totals(stage: Path, csv_name: str, summary: dict) -> None:
+    """Reconcile the dashboard's serialized client detail, CSV, coverage and campaign KPIs."""
+    offers = pd.read_parquet(stage / "selected_offers.parquet")
+    segments = pd.read_parquet(stage / "segments.parquet")
+    csv_rows = _parse_submission(stage / csv_name)
+    if not offers[CSV_COLUMNS].astype("int64").equals(csv_rows):
+        raise ValueError("Dashboard assignments differ from submission")
+    totals = {column: float(offers[column].sum()) for column in MONEY}
+    totals["incremental_spend_rub"] = totals.pop("uplift_rub")
+    cost = totals["expected_cashback_cost_rub"]
+    clients = offers.user_id.nunique()
+    totals.update(
+        n_submission_rows=len(offers),
+        n_clients_total=len(segments),
+        n_clients_covered=clients,
+        n_segments_total=segments.segment_id.nunique(),
+        n_segments_covered=offers.segment_id.nunique(),
+        n_selected_offers=len(offers[GROUP].drop_duplicates()),
+        coverage_pct=100 * clients / len(segments) if len(segments) else None,
+        roi_pct=100 * totals["incremental_profit_rub"] / cost if cost else None,
+    )
+    for key, actual in totals.items():
+        expected = summary[key]
+        if actual is None and expected is None:
+            continue
+        if (
+            actual is None
+            or expected is None
+            or not np.isclose(actual, expected, atol=1e-6, rtol=1e-12)
+        ):
+            raise ValueError(f"Dashboard KPI mismatch for {key}: {actual} vs {expected}")
+
+
 def _parse_submission(source):
     if isinstance(source, pd.DataFrame):
         if source.columns.tolist() != CSV_COLUMNS:

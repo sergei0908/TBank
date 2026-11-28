@@ -51,6 +51,41 @@ class DecisionPipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "mode"):
             run_pipeline(self.config, handoff=self.manifest)
 
+    def test_scenario_preserves_official_result_and_budget(self):
+        first = run_pipeline(self.config, mock=True)
+        pointer = self.mock / "decision/manifest.json"
+        original = pointer.read_bytes()
+        scenario = run_pipeline(self.config, mock=True, exclude_categories=(1, 5))
+        self.assertEqual(original, pointer.read_bytes())
+        validate(scenario)
+        summary = json.loads((scenario.parent / "budget_summary.json").read_text())
+        regular = json.loads((first.parent / "budget_summary.json").read_text())
+        self.assertEqual(summary["total_budget_rub"], regular["total_budget_rub"])
+        self.assertEqual(summary["n_submission_rows"], 0)
+        self.assertTrue(
+            json.loads((scenario.parent / "validation_report.json").read_text())[
+                "dashboard_consistency"
+            ]
+        )
+        self.assertEqual(json.loads(scenario.read_text())["excluded_category_ids"], [1, 5])
+
+    def test_dashboard_mismatch_blocks_publication(self):
+        from src.pipeline import _summary
+
+        def wrong_summary(*args):
+            return dict(_summary(*args), coverage_pct=0)
+
+        with patch("src.pipeline._summary", side_effect=wrong_summary):
+            with self.assertRaisesRegex(ValueError, "coverage_pct"):
+                run_pipeline(self.config, mock=True)
+        self.assertFalse((self.mock / "decision/manifest.json").exists())
+
+    def test_archive_requires_explicit_inclusive_date(self):
+        self.update_table("user_predictions", lambda f: f.assign(as_of="2025-09-30"))
+        with self.assertRaisesRegex(ValueError, "cutoff"):
+            run_pipeline(self.config, mock=True)
+        validate(run_pipeline(self.config, mock=True, legacy_inclusive_as_of=True))
+
     def test_unknown_budget_category_preserves_snapshot(self):
         previous = run_pipeline(self.config, mock=True)
         pointer = self.mock / "decision/manifest.json"

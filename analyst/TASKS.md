@@ -2,16 +2,16 @@
 
 Задачи аналитика по AGENTS.md §17–18 и CONTRACTS.md §12–13. Общий `TASKS.md` команды ведёт PM.
 
-Обновлено: 2026-11-28 11:45. Профиль: `segment_quarter`, контракт 1.1.0.
+Обновлено: 2026-11-28 13:00. Профиль: `segment_quarter`, контракт 1.1.0.
 
 | # | Задача | Артефакт | Зависит от | Срок | Статус |
 |---|---|---|---|---|---|
 | T1 | README data_v1: пометка «устарело», расхождения с контрактом, предупреждение ML1 | `data_v1/README_v1.md` | — | 11:20 | DONE |
 | T2 | Независимый бюджет: 383 128,15 ₽, совпадает с ML1 (разница 0,003 ₽) | `notebooks/t2_budget_check.py`, `artifacts/analytics/economics_validation.json` | — | 11:35 | DONE |
-| T3 | Качество данных (§17.1) | `artifacts/analytics/data_quality_report.md` + charts | ML1 `data_quality.json` | 12:30 | TODO |
+| T3 | Качество данных (§17.1): 16 проблем, решения и владельцы | `notebooks/t3_data_quality.py`, `artifacts/analytics/data_quality_report.md`, `data_quality_findings.json`, `charts/dq_*.png` | — | 12:30 | DONE (открытые пункты переданы ML2/BE/ML1) |
 | T4 | Клиентская аналитика (§17.2) | раздел в `business_insights.md` + charts | ML1 panel, segments | 13:15 | TODO |
-| T5 | Анализ кампаний (§17.3) | `artifacts/analytics/campaign_analysis.md` + charts | ML1 panel | 13:45 | TODO |
-| T6 | Дашборд v1 на mock/ML1-данных: вкладки Overview, Segments, Strategy; фильтры segment_id, category_id | `dashboard/app.py` | mock BE | 14:00 | TODO |
+| T5 | Анализ кампаний (§17.3): баланс групп, эффект treatment vs control по ставкам/категориям/сегментам, экономика | `notebooks/t5_campaign_analysis.py`, `artifacts/analytics/campaign_*`, `charts/campaign_*.png` | ML1 panel, segments | 13:45 | DONE |
+| T6 | Дашборд v1: раздел «Решение Q4» на снимке BE (Обзор, Стратегия, Реакция на ставку, Сегменты, Проверки, What-if-заглушка) + раздел «История» на реальных данных (Сегменты 2024, Эффект кешбэка); фильтры; DEMO-плашка | `dashboard/` | BE снимок, ML1, T5 | 14:00 | DONE (решение — на mock до ML2) |
 | T7 | Дашборд на реальных артефактах BE + Rate-response, Model Quality | `dashboard/` | BE, ML2 | 15:30 | TODO |
 | T8 | Независимая проверка экономики (§17.4): стоимость, выплаты, доход, прибыль, ROI, охват, консистентность сегментов, официальный валидатор | `economics_validation.json` | BE | 16:15 | TODO |
 | T9 | Поддержка ML2 (§17.6): временная валидация, residuals, калибровка | заметки + charts | ML2 | 16:15 | TODO |
@@ -30,4 +30,6 @@
 
 ## Открытые вопросы
 
-- Удаление `data_v1/`, `hackathon_cashback/` из Git — решение PM (CONTRACTS §5.1, §16).
+- `data_v1/` перенесён тимлидом в `artifacts/analytics/legacy_v1/`.
+- `streamlit`, `plotly` нет в `requirements.txt` — согласовать с BE.
+- Блокер T7/T8: нет прогнозов ML2 (`src/uplift.py`, `src/forecast.py` — заглушки).

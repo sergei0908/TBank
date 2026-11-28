@@ -66,13 +66,15 @@ def optimize_cashback(
     budget_rub: float,
     max_categories: int = 3,
     objective_column: str = "score_rub",
+    *,
+    config: dict | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Return selected candidate rows and solver diagnostics for a quarterly scenario.
 
     The budget applies across all segments. A feasible greedy policy is retained
     if HiGHS fails, returns an invalid incumbent, or times out with a worse score.
     """
-    config = load_config()
+    config = load_config() if config is None else config
     rules = load_offer_rules(config)
     budget = Decimal(str(budget_rub))
     if not budget.is_finite() or budget < 0 or not np.isfinite(float(budget)):

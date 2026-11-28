@@ -42,7 +42,7 @@ def render(snap: Snapshot, flt: Filters) -> None:
     label = "category_name" if "category_name" in recs else "category_id"
     pivot = recs.pivot_table(index="segment_name", columns=label, values="rate_pct", aggfunc="max")
     st.plotly_chart(
-        charts.heatmap(pivot, "Выбранные ставки: сегмент × категория", "Ставка, %"),
+        charts.heatmap(pivot, "Выбранные ставки: сегмент × категория", "Ставка, %", zmin=0),
         width="stretch",
     )
     st.plotly_chart(

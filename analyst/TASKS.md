@@ -2,7 +2,7 @@
 
 Задачи аналитика по AGENTS.md §17–18 и CONTRACTS.md §12–13. Общий `TASKS.md` команды ведёт PM.
 
-Обновлено: 2026-11-28 13:45. Профиль: `segment_quarter`, контракт 1.1.0.
+Обновлено: 2026-11-28 13:55. Профиль: `segment_quarter`, контракт 1.1.0.
 
 | # | Задача | Артефакт | Зависит от | Срок | Статус |
 |---|---|---|---|---|---|
@@ -16,7 +16,7 @@
 | T8 | Независимая проверка экономики (§17.4) снимка decision-76db516ce5196a6d: 7/7 проверок ✅; предупреждение: 4 из 9 предложений (69% прибыли) убыточны по истории | `notebooks/t8_economics_validation.py`, `artifacts/analytics/economics_validation.json`, `.md`, `economics_crosscheck.parquet` | BE, ML2 | 16:15 | DONE |
 | T9 | Поддержка ML2 (§17.6): временная валидация, residuals, калибровка | заметки + charts | ML2 | 16:15 | TODO |
 | T10 | Бизнес-выводы (§17.5): 9 выводов по шаблону §12.2, числа из артефактов | `notebooks/t10_business_insights.py`, `artifacts/analytics/business_insights.md`, `charts/insight_*.png` | T3, T5, T8, ML1 | 16:30 | DONE |
-| T11 | Скриншоты дашборда, графики и демо-сценарий для PM | `artifacts/analytics/charts/` | T7 | 16:45 | TODO |
+| T11 | Сценарий 2-минутного демо + резервные скриншоты 7 страниц (снимок decision-76db516ce5196a6d) | `artifacts/analytics/demo_script.md`, `charts/dashboard_*.png` | T7 | 16:45 | IN_PROGRESS: переснять на финальном снимке |
 
 ## Детали
 

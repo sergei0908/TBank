@@ -17,7 +17,8 @@ CATEGORICAL = ["offer_type", "channel"]
 FEATURES = [*CATEGORICAL, "monthly_spend", "reward_pct"]
 
 
-def make_demo_data():
+def make_demo_data() -> pd.DataFrame:
+    """Generate the seeded offer-response training sample."""
     rng = np.random.default_rng(SEED)
     n_rows = 4000
     client_id = rng.integers(1, 1501, n_rows)
@@ -48,7 +49,8 @@ def make_demo_data():
     )
 
 
-def load_data(path):
+def load_data(path: Path | None) -> pd.DataFrame:
+    """Load practice data, or generate the demo when no input is supplied."""
     if path is None:
         return make_demo_data()
     if path.suffix.lower() == ".csv":
@@ -58,7 +60,8 @@ def load_data(path):
     raise ValueError("Input must be a CSV or Parquet file.")
 
 
-def split_data(data):
+def split_data(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.Timestamp]:
+    """Validate records and split chronologically without splitting tied timestamps."""
     required = {*IDS, TIME, TARGET, *FEATURES}
     missing = required.difference(data.columns)
     if missing:
@@ -85,7 +88,8 @@ def split_data(data):
     return train, validation, cutoff
 
 
-def scores(actual, probabilities):
+def scores(actual: pd.Series, probabilities: pd.Series | np.ndarray) -> dict[str, float]:
+    """Evaluate probabilistic predictions on the chronological holdout."""
     return {
         "roc_auc": roc_auc_score(actual, probabilities),
         "average_precision": average_precision_score(actual, probabilities),
@@ -93,7 +97,8 @@ def scores(actual, probabilities):
     }
 
 
-def main():
+def main() -> None:
+    """Train the practice models and export their validation results."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, help="Labeled CSV or Parquet, or omit for demo data")
     parser.add_argument("--output-dir", type=Path, default=Path("outputs"))

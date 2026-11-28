@@ -1,3 +1,15 @@
-*
+**
 !Dockerfile
 !requirements.txt
+!train.py
+!analyst/
+!analyst/*.py
+!scripts/
+!scripts/*.py
+!tests/
+!tests/**/
+!tests/**/*.py
+!configs/
+!configs/*.yaml
+!src/
+!src/*.py

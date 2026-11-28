@@ -71,6 +71,17 @@ class SubmissionTest(unittest.TestCase):
         self.assertAlmostEqual(report["nominal_cost_rub"], self.recs.nominal_cost_rub.sum())
         self.assertFalse(self.validate(self.sub.iloc[1:])["segment_consistency"])
 
+    def test_submission_size_is_advisory(self):
+        for count in (299, 300):
+            segments = pd.DataFrame({"user_id": range(count), "segment_id": 1})
+            ledger = segments[["user_id"]].merge(self.categories[["category_id"]], how="cross")
+            ledger["eligible"] = True
+            ledger[BASE] = 0.0
+            sub = segments[["user_id"]].assign(category_id=1, rate_pct=1)
+            report = validate_submission(sub, segments, self.categories, ledger, self.rules)
+            self.assertTrue(report["is_valid"], report["errors"])
+            self.assertEqual(any("300" in w for w in report["warnings"]), count < 300)
+
     def test_recalculate_individual_economics(self):
         # Redistribute one month's spend between two clients; keep the segment total.
         pair = self.recs.iloc[0]

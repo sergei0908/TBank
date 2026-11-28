@@ -46,6 +46,8 @@ class DecisionPipelineTests(unittest.TestCase):
         self.assertEqual(summary["n_submission_rows"], 6)
         self.assertEqual(summary["nominal_cost_rub"], 36)
         self.assertAlmostEqual(summary["incremental_profit_rub"], 138)
+        self.assertAlmostEqual(summary["total_score_rub"], 138)
+        self.assertAlmostEqual(summary["service_score_rub"], 173.1)
         self.assertFalse((self.root / "final.csv").exists())
         self.assertFalse((result.parent / "submission.csv").exists())
         with self.assertRaisesRegex(ValueError, "mode"):

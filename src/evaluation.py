@@ -7,7 +7,7 @@ import pandas as pd
 
 from .baseline import BASELINE, BASELINE_VARIANTS, TARGET, fit_baseline
 from .economics import build_candidates, eligible_budget_base
-from .forecast import iter_user_predictions, predict_spend
+from .forecast import HEAVY_TAIL_CATEGORY_ID, iter_user_predictions, predict_spend
 from .optimizer import optimize_cashback
 from .schemas import UNCERTAINTY
 from .segmentation_backtest import KEY, OBSERVATION, _monthly_overlap, compare_on_common_support
@@ -167,7 +167,10 @@ def evaluate_policies(models, pilot, factual, segments, categories, ledger, conf
         candidates = build_candidates(forecast, ledger, segments, categories, config)
         policies[model.name] = candidates
     candidates = next(iter(policies.values()))
-    popularity = candidates.loc[candidates.rate_pct.eq(min(rules["rate_grid_pct"]))].copy()
+    popularity = candidates.loc[
+        candidates.rate_pct.eq(min(rules["rate_grid_pct"]))
+        & candidates.category_id.ne(HEAVY_TAIL_CATEGORY_ID)
+    ].copy()
     policies["popularity_policy"] = popularity.assign(
         is_candidate=popularity.nominal_cost_rub.gt(0),
         score_rub=popularity.nominal_cost_rub,
@@ -455,7 +458,9 @@ def bootstrap_quarter(panel, model, segments, categories, config, rules, quarter
         draws,
         config["project"]["random_state"],
     )
-    response = model.response.merge(supported, on=ACTION, validate="many_to_one")
+    response = model.response.loc[model.response.is_supported].merge(
+        supported, on=ACTION, validate="many_to_one"
+    )
     cold = segments.groupby("segment_id").is_cold_start.all()
     curves = {}
     for row in response.itertuples(index=False):
@@ -480,6 +485,9 @@ def bootstrap_quarter(panel, model, segments, categories, config, rules, quarter
             .assign(activity_2024=lambda rows: rows.x.gt(0))
         )
         for key, block in target.groupby(LAYER):
+            # Baseline-only clients have deterministic zero incremental spend in each draw.
+            if key not in curves:
+                continue
             values[key[:-1]] += np.maximum(
                 -block[BASELINE].to_numpy()[:, None],
                 curves[key][None, :],

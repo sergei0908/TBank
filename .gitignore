@@ -8,3 +8,15 @@ __pycache__/
 /.idea/
 /artifacts/mock/
 /artifacts/runs/
+
+# Keep directory layout while generated data stays local.
+!/data/
+/data/*
+!/data/processed/
+/data/processed/*
+!/data/processed/.gitkeep
+!/artifacts/mock/
+/artifacts/mock/*
+!/artifacts/mock/.gitkeep
+/artifacts/models/*
+!/artifacts/models/.gitkeep

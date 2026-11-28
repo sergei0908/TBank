@@ -12,6 +12,7 @@ Optional:
     --pipeline-budget 383128.15          if the JSON is not available locally
 Output: artifacts/analytics/economics_validation.json
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -26,7 +27,8 @@ def independent_budget(data_dir: Path) -> tuple[float, float, float]:
     cats = pd.read_csv(data_dir / "categories.csv", sep=";")
     eligible = set(cats.loc[cats["eligible"] == 1, "category_id"])
     tx = pd.read_csv(
-        data_dir / "transactions.csv", sep=";",
+        data_dir / "transactions.csv",
+        sep=";",
         usecols=["ts", "amount_rub", "category_id"],
         dtype={"ts": "string", "amount_rub": "float64", "category_id": "float64"},
     )
@@ -42,7 +44,9 @@ def main() -> None:
     p.add_argument("--data", type=Path, default=Path("hackathon_cashback"))
     p.add_argument("--pipeline-json", type=Path, default=Path("artifacts/data_quality.json"))
     p.add_argument("--pipeline-budget", type=float, default=None)
-    p.add_argument("--out", type=Path, default=Path("artifacts/analytics/economics_validation.json"))
+    p.add_argument(
+        "--out", type=Path, default=Path("artifacts/analytics/economics_validation.json")
+    )
     a = p.parse_args()
 
     budget, monthly_base, share = independent_budget(a.data)
@@ -67,7 +71,8 @@ def main() -> None:
         "incremental_profit_verified": None,
         "segment_consistency_verified": None,
         "baseline_comparison_verified": None,
-        "warnings": warnings + [
+        "warnings": warnings
+        + [
             f"budget rule: {share:.4%} x 3 months x monthly organic base "
             f"{monthly_base:,.2f} RUB (2024, amount>0, eligible, error rows included, /12)",
             "T7 fields stay null until recommendations.parquet and submission.csv exist",

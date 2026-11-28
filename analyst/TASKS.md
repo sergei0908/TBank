@@ -2,7 +2,7 @@
 
 Задачи аналитика по AGENTS.md §17–18 и CONTRACTS.md §12–13. Общий `TASKS.md` команды ведёт PM.
 
-Обновлено: 2026-11-28 13:00. Профиль: `segment_quarter`, контракт 1.1.0.
+Обновлено: 2026-11-28 13:30. Профиль: `segment_quarter`, контракт 1.1.0.
 
 | # | Задача | Артефакт | Зависит от | Срок | Статус |
 |---|---|---|---|---|---|
@@ -13,9 +13,9 @@
 | T5 | Анализ кампаний (§17.3): баланс групп, эффект treatment vs control по ставкам/категориям/сегментам, экономика | `notebooks/t5_campaign_analysis.py`, `artifacts/analytics/campaign_*`, `charts/campaign_*.png` | ML1 panel, segments | 13:45 | DONE |
 | T6 | Дашборд v1: раздел «Решение Q4» на снимке BE (Обзор, Стратегия, Реакция на ставку, Сегменты, Проверки, What-if-заглушка) + раздел «История» на реальных данных (Сегменты 2024, Эффект кешбэка); фильтры; DEMO-плашка | `dashboard/` | BE снимок, ML1, T5 | 14:00 | DONE (решение — на mock до ML2) |
 | T7 | Дашборд на реальных артефактах BE + Rate-response, Model Quality | `dashboard/` | BE, ML2 | 15:30 | TODO |
-| T8 | Независимая проверка экономики (§17.4): стоимость, выплаты, доход, прибыль, ROI, охват, консистентность сегментов, официальный валидатор | `economics_validation.json` | BE | 16:15 | TODO |
+| T8 | Независимая проверка экономики (§17.4) снимка decision-76db516ce5196a6d: 7/7 проверок ✅; предупреждение: 4 из 9 предложений (69% прибыли) убыточны по истории | `notebooks/t8_economics_validation.py`, `artifacts/analytics/economics_validation.json`, `.md`, `economics_crosscheck.parquet` | BE, ML2 | 16:15 | DONE |
 | T9 | Поддержка ML2 (§17.6): временная валидация, residuals, калибровка | заметки + charts | ML2 | 16:15 | TODO |
-| T10 | Бизнес-выводы 5–10 (§17.5) по шаблону §12.2 | `artifacts/analytics/business_insights.md` | T3–T5, T8 | 16:30 | TODO |
+| T10 | Бизнес-выводы (§17.5): 9 выводов по шаблону §12.2, числа из артефактов | `notebooks/t10_business_insights.py`, `artifacts/analytics/business_insights.md`, `charts/insight_*.png` | T3, T5, T8, ML1 | 16:30 | DONE |
 | T11 | Скриншоты дашборда, графики и демо-сценарий для PM | `artifacts/analytics/charts/` | T7 | 16:45 | TODO |
 
 ## Детали

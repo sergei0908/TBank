@@ -24,7 +24,7 @@ class SegmentationBacktestTests(unittest.TestCase):
                 "monthly_profit_rub",
             ],
         )
-        selected = choose_offers(candidates, budget=80, cap=1)
+        selected = choose_offers(candidates.assign(r_max_pct=5), budget=80, cap=1)
         self.assertEqual(int(selected["monthly_profit_rub"].sum()), 110)
         self.assertEqual(int(selected["nominal_cost_rub"].sum()), 80)
         self.assertFalse(selected.duplicated(["segment_id", "category_id"]).any())

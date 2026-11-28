@@ -7,9 +7,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import Bounds, LinearConstraint, milp
-from scipy.sparse import csr_matrix
 
+from .optimizer import optimize_cashback
 from .preprocessing import read_dimensions
 
 KEY = ["segment_id", "category_id"]
@@ -80,40 +79,22 @@ def prepare_history(panel: pd.DataFrame) -> pd.DataFrame:
         history["m_c"] * (history["spend_rub"] - 0.5 * (history["annual"] + history["seasonal"]))
         - history["cashback_rub"]
     )
-    return history[["user_id", "month", "category_id", "rate_pct", "reward"]]
+    return history[["user_id", "month", "category_id", "rate_pct", "r_max_pct", "reward"]]
 
 
 def choose_offers(candidates: pd.DataFrame, budget: float, cap: int) -> pd.DataFrame:
-    """Exact offline replay with the same cap and quarter-normalized budget for every variant."""
-    candidates = candidates.loc[candidates["monthly_profit_rub"].gt(0)].reset_index(drop=True)
-    if candidates.empty:
-        return candidates
-    segment = pd.factorize(candidates["segment_id"], sort=True)[0]
-    category = pd.factorize(pd.MultiIndex.from_frame(candidates[KEY]), sort=True)[0]
-    n = len(candidates)
-    n_segments = int(segment.max()) + 1
-    n_constraints = n_segments + int(category.max()) + 2
-    rows = np.concatenate([segment, n_segments + category, np.full(n, n_constraints - 1)])
-    weights = np.r_[np.ones(2 * n), candidates["nominal_cost_rub"].to_numpy()]
-    matrix = csr_matrix((weights, (rows, np.tile(np.arange(n), 3))), shape=(n_constraints, n))
-    limit = np.r_[np.full(n_segments, cap), np.ones(n_constraints - n_segments - 1), budget]
-    result = milp(
-        -candidates["monthly_profit_rub"].to_numpy(),
-        integrality=np.ones(n),
-        bounds=Bounds(0, 1),
-        constraints=LinearConstraint(matrix, -np.inf, limit),
-        options={"mip_rel_gap": 0.0},
+    """Use the production constraints with the offline estimate as the objective."""
+    selected, solver = optimize_cashback(
+        candidates.assign(is_candidate=True, eligible=True),
+        budget_rub=budget,
+        max_categories=cap,
+        objective_column="monthly_profit_rub",
     )
-    if not result.success:
-        raise RuntimeError(f"Offline policy solver failed: {result.message}")
-    chosen = candidates.loc[result.x > 0.5].reset_index(drop=True)
-    if (
-        chosen["nominal_cost_rub"].sum() > budget * (1 + 1e-9)
-        or chosen.duplicated(KEY).any()
-        or chosen.groupby("segment_id").size().gt(cap).any()
-    ):
-        raise RuntimeError("Chosen policy violates a hard constraint")
-    return chosen
+    if not solver["is_optimal"]:
+        raise RuntimeError(
+            f"Offline replay needs an optimal solver result: {solver['solver_status']}"
+        )
+    return selected[candidates.columns]
 
 
 def _contrasts(train: pd.DataFrame, key: list[str]) -> pd.DataFrame:
@@ -161,6 +142,8 @@ def fit_policy(
         local["base"] * local["rate_pct"] * rules["evaluation_horizon_months"] / 100
     )
     local["monthly_profit_rub"] = local["increment_rub"] * local["n_clients"]
+    caps = train[["category_id", "r_max_pct"]].drop_duplicates()
+    local = local.merge(caps, on="category_id", validate="many_to_one")
     control = train.loc[train["rate_pct"].eq(0)].groupby(KEY)["reward"].mean()
     return Policy(
         choose_offers(local.drop(columns="base"), budget, rules["max_categories_per_client_month"]),
@@ -396,6 +379,7 @@ def main() -> None:
             "eligible",
             "is_training_eligible",
             "rate_pct",
+            "r_max_pct",
             "spend_rub",
             "cashback_rub",
             "m_c",
@@ -405,8 +389,10 @@ def main() -> None:
     if set(ledger.loc[ledger["eligible"], "category_id"]) != set(eligible):
         raise ValueError("Budget ledger does not match eligible category catalog")
     history = prepare_history(panel)
-    rates = history.loc[history["rate_pct"].gt(0)].merge(
-        categories[["category_id", "r_max_pct"]], on="category_id", validate="many_to_one"
+    rates = (
+        history.loc[history["rate_pct"].gt(0)]
+        .drop(columns="r_max_pct")
+        .merge(categories[["category_id", "r_max_pct"]], on="category_id", validate="many_to_one")
     )
     if not (
         rates["rate_pct"].isin(rules["rate_grid_pct"]) & rates["rate_pct"].le(rates["r_max_pct"])

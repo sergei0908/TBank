@@ -32,11 +32,12 @@ LOG = logging.getLogger(__name__)
 PREDICTIONS = ("user_predictions", "monthly_predictions", "predictions")
 
 
-def _summary(recs, selected, segments, budget, info, options):
+def _summary(recs, selected, segments, budget, info, options, service_weight):
     count = len(selected)
     used = float(recs.nominal_cost_rub.sum())
     covered = int(selected.user_id.nunique())
     spend = float(recs.expected_cashback_cost_rub.sum())
+    revenue = float(recs.incremental_revenue_rub.sum())
     profit = float(recs.incremental_profit_rub.sum())
     status = info["solver_status"]
     if info["mip_gap"] is not None:
@@ -50,7 +51,8 @@ def _summary(recs, selected, segments, budget, info, options):
         baseline_spend_rub=float(recs.baseline_spend_rub.sum()),
         predicted_spend_rub=float(recs.predicted_spend_rub.sum()),
         incremental_spend_rub=float(recs.uplift_rub.sum()),
-        incremental_revenue_rub=float(recs.incremental_revenue_rub.sum()),
+        incremental_revenue_rub=revenue,
+        service_score_rub=revenue - (1 - service_weight) * spend,
         incremental_profit_rub=profit,
         roi_pct=100 * profit / spend if spend else None,
         total_score_rub=float(recs.score_rub.sum()),
@@ -216,7 +218,15 @@ def run_pipeline(
             )
         if not report["is_valid"]:
             raise ValueError(f"Validation failed: {report['errors']}")
-        summary = _summary(recs, selected, segments, budget, info, config["optimization"])
+        summary = _summary(
+            recs,
+            selected,
+            segments,
+            budget,
+            info,
+            config["optimization"],
+            rules["lambda_client_value_weight"],
+        )
         _reconcile_budget(summary, report)
         counts = {csv_name: len(selected)}
         for name, frame in (

@@ -209,6 +209,11 @@ def validate_submission(
     try:
         sub = _parse_submission(submission)
         report["n_submission_rows"] = len(sub)
+        if len(sub) < 300:
+            report["warnings"].append(
+                f"В submission {len(sub)} строк. В презентации кейса указан минимум 300; "
+                "PM уточняет применимость требования у организаторов."
+            )
         _unique(segments, ["user_id"])
         _unique(categories, ["category_id"])
         _unique(organic_spend, PAIR)

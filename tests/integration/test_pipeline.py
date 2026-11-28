@@ -4,13 +4,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 
 from scripts.generate_mock_data import generate
 from scripts.validate_artifacts import validate
 from src.config import load_config
-from src.pipeline import run_pipeline
+from src.pipeline import _reconcile_budget, run_pipeline
 from src.storage import digest
 
 
@@ -48,6 +49,65 @@ class DecisionPipelineTests(unittest.TestCase):
         self.assertFalse((result.parent / "submission.csv").exists())
         with self.assertRaisesRegex(ValueError, "mode"):
             run_pipeline(self.config, handoff=self.manifest)
+
+    def test_unknown_budget_category_preserves_snapshot(self):
+        previous = run_pipeline(self.config, mock=True)
+        pointer = self.mock / "decision/manifest.json"
+        old = pointer.read_bytes()
+        self.update_table(
+            "organic_spend",
+            lambda f: pd.concat(
+                [f, f.iloc[:1].assign(category_id=999, organic_monthly_spend_validator_rub=100)]
+            ),
+        )
+        with patch("src.pipeline.optimize_cashback", side_effect=AssertionError("reached solver")):
+            with self.assertRaisesRegex(ValueError, "999"):
+                run_pipeline(self.config, mock=True)
+        self.assertEqual(pointer.read_bytes(), old)
+        validate(previous)
+
+    def test_budget_grid_and_flags(self):
+        path = self.mock / "categories.csv"
+        cats = pd.read_csv(path, sep=";")
+        disallowed = cats.iloc[:1].assign(category_id=998, eligible=0)
+        pd.concat([cats, disallowed]).to_csv(path, sep=";", index=False)
+        meta = json.loads(self.manifest.read_text())
+        meta["files"][path.name].update(rows=len(cats) + 1, sha256=digest(path))
+        self.manifest.write_text(json.dumps(meta))
+        original = pd.read_parquet(self.mock / "organic_spend.parquet")
+        for frame, problem in [
+            (pd.concat([original, original.iloc[:1].assign(category_id=998)]), "998"),
+            (original.assign(eligible=False), "Invalid budget ledger"),
+            (original.iloc[1:], "Missing budget ledger pair"),
+            (pd.concat([original, original.iloc[:1]]), "Invalid budget ledger"),
+            (original.assign(user_id=999), "999"),
+            (original.assign(organic_monthly_spend_validator_rub=float("inf")), "Invalid budget"),
+            (original.assign(organic_monthly_spend_validator_rub=-1), "Invalid budget"),
+        ]:
+            with self.subTest(problem=problem):
+                self.update_table("organic_spend", lambda _: frame)
+                with self.assertRaisesRegex(ValueError, problem):
+                    run_pipeline(self.config, mock=True)
+        original.loc[original.user_id.eq(1), "organic_monthly_spend_validator_rub"] = 0
+        self.update_table("organic_spend", lambda _: original)
+        result = run_pipeline(self.config, mock=True)
+        summary = json.loads((result.parent / "budget_summary.json").read_text())
+        report = json.loads((result.parent / "validation_report.json").read_text())
+        for field in ("total_budget_rub", "nominal_cost_rub"):
+            self.assertEqual(summary[field], report[field])
+
+    def test_budget_reconciliation_precision(self):
+        report = dict(total_budget_rub=100, nominal_cost_rub=10, budget_valid=True)
+        for field in ("total_budget_rub", "nominal_cost_rub"):
+            summary = dict(report)
+            summary[field] += 0.0000009
+            _reconcile_budget(summary, report)
+            self.assertTrue(summary["is_budget_valid"])
+            summary[field] += 0.0000002
+            with self.assertRaisesRegex(ValueError, field):
+                _reconcile_budget(summary, report)
+        with self.assertRaisesRegex(ValueError, "budget exceeded"):
+            _reconcile_budget(report, dict(report, budget_valid=False))
 
     def test_incomplete_grid_preserves_last_result(self):
         previous = run_pipeline(self.config, mock=True)

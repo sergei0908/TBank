@@ -1,8 +1,8 @@
 """Small contract fixtures for the ML1 data and segmentation pipeline."""
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 import pandas as pd
 

@@ -66,4 +66,16 @@ python scripts/generate_mock_data.py
 python -m unittest discover -s tests
 ```
 
-Генератор печатает путь к синтетическому снимку в `artifacts/runs/fixture-*/`. Схемы соответствуют §4.2 AGENTS.md. В `predictions.parquet` каждая строка описывает клиента, месяц, категорию и положительную ставку. В `candidates.parquet` суммы относятся ко всему сегменту за квартал. База 2024 года хранится в `budget_ledger.parquet`. В `manifest.json` записаны контрольные суммы и `is_fixture: true`. Пример превышения ставки лежит в `invalid/rate_above_cap.csv`.
+Генератор пишет в журнал путь и идентификатор тестового запуска. Артефакты находятся в `artifacts/mock/`, их контрольные суммы и флаг `is_mock` — в `manifest.json`. Основные интерфейсы описаны в CONTRACTS.md 1.1.0. Команды запуска реальной подготовки данных и сегментации приведены в [инструкции ML1](docs/ml1.md).
+
+## Работа с кодом бэкенда
+
+Настройки проекта находятся в `configs/config.yaml`. Загрузчик сверяет горизонт прогноза с официальными правилами. Публичные функции сопровождаются аннотациями типов и docstring, запуск команд — сообщениями стандартного logging. Обоснования архитектурных решений храним в [docs/adr](docs/adr/0001-backend-contract.md). Для коммитов используем Conventional Commits.
+
+Перед PR запустите те же проверки, что и CI:
+
+```sh
+ruff check .
+ruff format --check .
+python -m unittest discover -s tests
+```

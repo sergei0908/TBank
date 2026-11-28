@@ -23,6 +23,7 @@ jobs:
         run: |
           pip install "$(grep '^ruff==' requirements-dev.txt)"
           ruff check .
+          ruff format --check .
       - name: Build image and check Compose
         run: |
           docker compose config --quiet

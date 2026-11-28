@@ -8,3 +8,7 @@
 !scripts/*.py
 !tests/
 !tests/*.py
+!configs/
+!configs/*.yaml
+!src/
+!src/*.py

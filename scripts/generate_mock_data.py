@@ -1,100 +1,228 @@
-"""Build a synthetic segment-quarter example for backend and dashboard development."""
+"""Generate the synthetic backend integration dataset for contract 1.1."""
+
 import hashlib
 import json
+import logging
 import os
 import subprocess
-import tempfile
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from time import monotonic
+from tempfile import TemporaryDirectory
 
 import pandas as pd
-import pyarrow
 
-ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "hackathon_cashback"
-MONTHS = ("2025-10", "2025-11", "2025-12")
-CUTOFF = "2025-09-30"
-MODEL = "demo_response"
-SEGMENTATION = "demo_segments"
+# Direct script invocation places scripts/ rather than the project root on sys.path.
+if __package__ in (None, ""):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.config import ROOT, load_config
+
+LOG = logging.getLogger(__name__)
 SPEND = ((100, 0), (20000, 500), (200, 100))
+MODEL = "demo_response"
+
+
+def _tables(categories, rates, months, cutoff):
+    segments, organic, users, monthly, quarterly, candidates = [], [], [], [], [], []
+    for group, amounts in enumerate(SPEND):
+        members = [group * 2 + 1, group * 2 + 2]
+        segments.extend(
+            dict(
+                user_id=u,
+                segment_id=group,
+                segment_name=f"Demo {group}",
+                bank_segment="demo",
+                is_cold_start=False,
+            )
+            for u in members
+        )
+        for cat, amount in zip(categories.itertuples(), amounts, strict=True):
+            organic.extend(
+                dict(
+                    user_id=u,
+                    category_id=cat.category_id,
+                    organic_monthly_spend_model_rub=float(amount),
+                    organic_monthly_spend_validator_rub=float(amount),
+                    eligible=True,
+                )
+                for u in members
+            )
+            for pct in [0, *rates]:
+                if pct > cat.r_max_pct:
+                    continue
+                base = float(max(amount, 50))
+                uplift = -base * pct / 100 if group == 2 else base * pct * 2
+                supported = not (group == 1 and pct == cat.r_max_pct)
+                common = dict(
+                    category_id=cat.category_id,
+                    rate_pct=pct,
+                    n_treated_observations=12 if supported else 1,
+                    n_control_observations=24,
+                    is_supported=supported,
+                    model_name=MODEL,
+                )
+                if pct:
+                    users.extend(
+                        dict(
+                            common,
+                            user_id=u,
+                            month=m,
+                            baseline_spend_rub=base,
+                            predicted_spend_rub=base + uplift,
+                            uplift_rub=uplift,
+                            as_of=cutoff,
+                            fallback_level="direct" if supported else "unsupported",
+                        )
+                        for u in members
+                        for m in months
+                    )
+                segment = dict(
+                    common,
+                    segment_id=group,
+                    n_clients=len(members),
+                    baseline_spend_rub=base * len(members),
+                    predicted_spend_rub=(base + uplift) * len(members),
+                    uplift_rub=uplift * len(members),
+                    uplift_pct=100 * uplift / base,
+                )
+                monthly.extend(dict(segment, month=m) for m in months)
+                quarter = segment.copy()
+                for key in ("baseline_spend_rub", "predicted_spend_rub", "uplift_rub"):
+                    quarter[key] *= len(months)
+                for key in ("uplift_std_error_rub", "uplift_ci_lower_rub", "uplift_ci_upper_rub"):
+                    quarter[key] = float("nan")
+                quarterly.append(quarter)
+                if pct:
+                    revenue = quarter["uplift_rub"] * cat.m_c
+                    payout = quarter["predicted_spend_rub"] * pct / 100
+                    profit = revenue - payout
+                    reason = (
+                        "unsupported"
+                        if not supported
+                        else "non_positive_profit"
+                        if profit <= 0
+                        else None
+                    )
+                    candidates.append(
+                        dict(
+                            quarter,
+                            category_name=cat.name,
+                            m_c=cat.m_c,
+                            eligible=True,
+                            r_max_pct=cat.r_max_pct,
+                            nominal_cost_rub=amount * len(members) * len(months) * pct / 100,
+                            incremental_revenue_rub=revenue,
+                            expected_cashback_cost_rub=payout,
+                            incremental_profit_rub=profit,
+                            roi_pct=profit * 100 / payout,
+                            client_value_rub=payout,
+                            risk_penalty_rub=0.0,
+                            score_rub=profit,
+                            is_candidate=reason is None,
+                            exclusion_reason=reason,
+                        )
+                    )
+    return dict(
+        segments=segments,
+        organic_spend=organic,
+        user_predictions=users,
+        monthly_predictions=monthly,
+        predictions=quarterly,
+        candidates=candidates,
+    )
 
 
 def _hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _tables(rules):
-    categories = pd.read_csv(RAW / "categories.csv", sep=";", dtype={"category_id": str})
-    categories = categories.loc[categories.category_id.isin(["1", "5"])].rename(columns={"name": "category_name"})
-    segments, ledger, predictions, candidates = [], [], [], []
-    for index, amounts in enumerate(SPEND):
-        group = f"g{index}"
-        users = [f"{2 * index + offset:04}" for offset in (1, 2)]
-        segments.extend(dict(user_id=user, segment_id=group, segmentation_id=SEGMENTATION,
-                             as_of=CUTOFF) for user in users)
-        for category, amount in zip(categories.itertuples(), amounts, strict=True):
-            key = dict(category_id=category.category_id)
-            ledger.extend(dict(**key, user_id=user, positive_2024_rub=12 * amount,
-                               base_month_rub=amount, eligible=True) for user in users)
-            for rate in rules["rate_grid_pct"]:
-                if not category.eligible or rate > category.r_max_pct:
-                    continue
-                base = float(max(amount, 50))
-                uplift = base * rate * 2 if index != 2 else 0.0
-                payout = (base + uplift) * rate / 100
-                for user in users:
-                    for month in MONTHS:
-                        predictions.append(dict(**key, user_id=user, month=month, rate_pct=rate,
-                            mu0_rub=base, mur_rub=base + uplift, uplift_rub=uplift,
-                            expected_cashback_rub=payout, support_n_treated=12, support_n_control=24,
-                            fallback_level="demo", model_id=MODEL, as_of=CUTOFF))
-                observations = len(users) * len(MONTHS)
-                margin = observations * uplift * category.m_c
-                cashback = observations * payout
-                candidates.append(dict(**key, segment_id=group, rate_pct=rate, n_users=len(users),
-                    base_month_rub=amount * len(users), budget_cost_rub=amount * observations * rate / 100,
-                    uplift_rub=uplift * observations, margin_hat_rub=margin, expected_cashback_rub=cashback,
-                    profit_hat_rub=margin - cashback, decision_value_rub=margin - cashback))
-    return {"categories": categories, "segments": pd.DataFrame(segments), "budget_ledger": pd.DataFrame(ledger),
-            "predictions": pd.DataFrame(predictions), "candidates": pd.DataFrame(candidates)}
-
-
-def generate(parent: Path) -> Path:
-    """Publish a complete fixture atomically and return its versioned directory."""
-    start = monotonic()
-    parent.mkdir(parents=True, exist_ok=True)
-    commit = os.environ.get("TBANK_REVISION") or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    with tempfile.TemporaryDirectory(dir=parent) as temporary:
-        stage = Path(temporary) / "snapshot"
-        stage.mkdir()
-        rules_path = RAW / "offer_rules.json"
-        rules = json.loads(rules_path.read_text())
-        for name, table in _tables(rules).items():
-            table.to_parquet(stage / f"{name}.parquet", index=False)
-        (stage / "offer_rules.json").write_bytes(rules_path.read_bytes())
-        invalid = stage / "invalid"
-        invalid.mkdir()
-        (invalid / "rate_above_cap.csv").write_text("user_id;category_id;rate_pct\n0001;1;7\n0002;1;7\n")
-        hashes = {str(path.relative_to(stage)): _hash(path) for path in sorted(stage.rglob("*")) if path.is_file()}
-        metadata = dict(is_fixture=True, model_id=MODEL, segmentation_id=SEGMENTATION, seed=42,
-                        cutoff=CUTOFF, git_commit=commit, config_hash=_hash(rules_path),
-                        raw_hash=_hash(RAW / "categories.csv"), artifact_hashes=hashes,
-                        versions={"pandas": pd.__version__, "pyarrow": pyarrow.__version__})
-        fingerprint = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()[:16]
-        run_id = f"fixture-{fingerprint}"
-        dest = parent / run_id
-        (stage / "manifest.json").write_text(json.dumps(dict(metadata, run_id=run_id,
-            runtime_seconds=monotonic() - start), indent=2) + "\n")
-        try:
-            stage.rename(dest)
-        except OSError:
-            if not dest.is_dir() or any(_hash(dest / name) != digest for name, digest in hashes.items()):
-                raise
-            stored = json.loads((dest / "manifest.json").read_text())
-            if stored.get("run_id") != run_id or any(stored.get(k) != v for k, v in metadata.items()):
-                raise ValueError(f"Inconsistent fixture manifest: {dest}")
-        return dest
+def generate(folder: Path) -> Path:
+    """Write synthetic artifacts to the mock directory and publish the manifest last."""
+    config = load_config()
+    raw = ROOT / config["paths"]["raw_data"]
+    periods = config["periods"]
+    cutoff = (date.fromisoformat(periods["history_end_exclusive"]) - timedelta(days=1)).isoformat()
+    months = pd.period_range(periods["forecast_start"], periods["forecast_end"], freq="M").astype(
+        str
+    )
+    rules = json.loads((raw / "offer_rules.json").read_text())
+    categories = (
+        pd.read_csv(raw / "categories.csv", sep=";")
+        .set_index("category_id")
+        .loc[[1, 5]]
+        .reset_index()
+    )
+    tables = _tables(categories, rules["rate_grid_pct"], months, cutoff)
+    folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder) as temp:
+        stage = Path(temp)
+        counts = {}
+        for name, rows in tables.items():
+            df = pd.DataFrame(rows)
+            for col in df:
+                if col in (
+                    "user_id",
+                    "segment_id",
+                    "category_id",
+                    "n_clients",
+                    "n_treated_observations",
+                    "n_control_observations",
+                ):
+                    df[col] = df[col].astype("int32")
+                elif col in ("rate_pct", "r_max_pct"):
+                    df[col] = df[col].astype("int16")
+            filename = f"{name}.parquet"
+            df.to_parquet(stage / filename, index=False)
+            counts[filename] = len(df)
+        categories.to_csv(stage / "categories.csv", sep=";", index=False)
+        (stage / "offer_rules.json").write_bytes((raw / "offer_rules.json").read_bytes())
+        (stage / "invalid").mkdir()
+        (stage / "invalid/rate_above_cap.csv").write_text(
+            "user_id;category_id;rate_pct\n1;1;7\n2;1;7\n"
+        )
+        counts.update(
+            {
+                "categories.csv": len(categories),
+                "offer_rules.json": 1,
+                "invalid/rate_above_cap.csv": 2,
+            }
+        )
+        files = {
+            name: dict(rows=count, sha256=_hash(stage / name)) for name, count in counts.items()
+        }
+        commit = (
+            os.environ.get("TBANK_REVISION")
+            or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        )
+        manifest = dict(
+            contract_version=config["project"]["contract_version"],
+            is_mock=True,
+            run_id="mock-" + files["candidates.parquet"]["sha256"][:16],
+            created_at=datetime.now(timezone.utc).isoformat(),
+            git_commit=commit,
+            raw_data_hash=_hash(raw / "categories.csv"),
+            config_hash=_hash(ROOT / "configs/config.yaml"),
+            model_id=MODEL,
+            selected_model=MODEL,
+            segmentation_id="demo_segments",
+            random_state=config["project"]["random_state"],
+            history_end=cutoff,
+            forecast_start=months[0],
+            forecast_end=months[-1],
+            files=files,
+        )
+        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        (folder / "invalid").mkdir(exist_ok=True)
+        for name in [*files, "manifest.json"]:
+            (stage / name).replace(folder / name)
+    LOG.info(
+        "DEMO DATA — %s, %d candidates, %s", manifest["run_id"], len(tables["candidates"]), folder
+    )
+    return folder
 
 
 if __name__ == "__main__":
-    print(f"DEMO DATA — демонстрационные данные: {generate(ROOT / 'artifacts/runs')}")
+    logging.basicConfig(level=logging.INFO)
+    generate(ROOT / load_config()["paths"]["artifacts"] / "mock")

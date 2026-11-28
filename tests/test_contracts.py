@@ -1,3 +1,5 @@
+"""Integration checks for the contract 1.1 backend fixture."""
+
 import json
 import tempfile
 import unittest
@@ -9,41 +11,73 @@ from scripts.generate_mock_data import generate
 
 
 class MockContractsTest(unittest.TestCase):
-    def test_quarterly_fixture(self):
+    def test_mock_handoff(self) -> None:
+        """Reconcile individual predictions, segment totals, budget and model profit."""
         with tempfile.TemporaryDirectory() as directory:
             root = generate(Path(directory))
-            segments = pd.read_parquet(root / "segments.parquet")
-            ledger = pd.read_parquet(root / "budget_ledger.parquet")
-            pred = pd.read_parquet(root / "predictions.parquet")
-            candidates = pd.read_parquet(root / "candidates.parquet")
-            cats = pd.read_parquet(root / "categories.parquet").set_index("category_id")
-            self.assertIn("0001", segments.user_id.tolist())
+            manifest = json.loads((root / "manifest.json").read_text())
+            self.assertTrue(manifest["is_mock"])
+            self.assertEqual(manifest["contract_version"], "1.1.0")
+
+            def read(name):
+                return pd.read_parquet(root / f"{name}.parquet")
+
+            users = read("user_predictions")
+            segments = read("segments")
+            monthly = read("monthly_predictions")
+            quarter = read("predictions")
+            candidates = read("candidates")
+            ledger = read("organic_spend")
             self.assertTrue(segments.user_id.is_unique)
-            self.assertEqual(set(pred.user_id), set(segments.user_id))
-            self.assertFalse(pred.duplicated(["user_id", "month", "category_id", "rate_pct"]).any())
-            self.assertEqual(set(pred.month), {"2025-10", "2025-11", "2025-12"})
-            self.assertTrue(pred.rate_pct.gt(0).all())
-            self.assertTrue(pred.rate_pct.le(pred.category_id.map(cats.r_max_pct)).all())
-            self.assertTrue(pred.groupby(["user_id", "month", "category_id"]).mu0_rub.nunique().eq(1).all())
-            self.assertTrue((pred.uplift_rub == pred.mur_rub - pred.mu0_rub).all())
-            self.assertTrue((pred.expected_cashback_rub == pred.mur_rub * pred.rate_pct / 100).all())
-            self.assertTrue((ledger.positive_2024_rub / 12 == ledger.base_month_rub).all())
+            self.assertEqual(str(users.user_id.dtype), "int32")
+            self.assertEqual(str(users.rate_pct.dtype), "int16")
+            self.assertEqual(set(users.month), {"2025-10", "2025-11", "2025-12"})
+            self.assertTrue(users.rate_pct.gt(0).all())
+            self.assertTrue(users.uplift_rub.lt(0).any())
+            self.assertTrue(users.uplift_rub.gt(0).any())
+            self.assertFalse(
+                users.duplicated(["user_id", "month", "category_id", "rate_pct"]).any()
+            )
+            cats = pd.read_csv(root / "categories.csv", sep=";").set_index("category_id")
+            self.assertTrue(users.rate_pct.le(users.category_id.map(cats.r_max_pct)).all())
+            self.assertTrue(
+                (users.uplift_rub == users.predicted_spend_rub - users.baseline_spend_rub).all()
+            )
             keys = ["segment_id", "category_id", "rate_pct"]
-            joined = pred.merge(segments, validate="many_to_one", on="user_id")
-            totals = joined.groupby(keys)[["uplift_rub", "expected_cashback_rub"]].sum()
-            actual = candidates.set_index(keys).sort_index()
-            pd.testing.assert_frame_equal(totals, actual[totals.columns])
-            base = ledger.merge(segments, on="user_id").groupby(keys[:2]).base_month_rub.sum()
-            expected = candidates.join(base.rename("base"), on=keys[:2])
-            self.assertTrue((expected.budget_cost_rub == expected.base * 3 * expected.rate_pct / 100).all())
-            self.assertTrue((expected.profit_hat_rub == expected.uplift_rub * expected.category_id.map(cats.m_c)
-                             - expected.expected_cashback_rub).all())
-            self.assertTrue((expected.decision_value_rub == expected.profit_hat_rub).all())
-            self.assertTrue(expected.budget_cost_rub.eq(0).any())
-            self.assertTrue(expected.budget_cost_rub.gt(ledger.base_month_rub.sum() * 3 * .0025).any())
-            self.assertTrue(expected.profit_hat_rub.gt(0).any())
-            self.assertTrue(expected.groupby("segment_id").profit_hat_rub.max().lt(0).any())
-            invalid = pd.read_csv(root / "invalid/rate_above_cap.csv", sep=";", dtype={"category_id": str})
+            money = ["baseline_spend_rub", "predicted_spend_rub", "uplift_rub"]
+            joined = users.merge(segments, on="user_id", validate="many_to_one")
+            expected = joined.groupby(keys + ["month"])[money].sum()
+            actual = monthly[monthly.rate_pct.gt(0)].set_index(keys + ["month"]).sort_index()
+            pd.testing.assert_frame_equal(expected, actual[money])
+            self.assertTrue(monthly.loc[monthly.rate_pct.eq(0), "uplift_rub"].eq(0).all())
+            pd.testing.assert_frame_equal(
+                monthly.groupby(keys)[money].sum(), quarter.set_index(keys)[money].sort_index()
+            )
+            base = (
+                ledger.merge(segments, on="user_id")
+                .groupby(keys[:2])
+                .organic_monthly_spend_validator_rub.sum()
+            )
+            result = candidates.join(base.rename("base"), on=keys[:2])
+            self.assertTrue(
+                (result.nominal_cost_rub == 3 * result.base * result.rate_pct / 100).all()
+            )
+            self.assertTrue(result.nominal_cost_rub.eq(0).any())
+            self.assertTrue(result.nominal_cost_rub.gt(3 * 0.0025 * base.sum()).any())
+            self.assertTrue(
+                (
+                    result.incremental_profit_rub
+                    == result.m_c * result.uplift_rub - result.expected_cashback_cost_rub
+                ).all()
+            )
+            self.assertFalse(result.is_supported.all())
+            self.assertFalse(result.loc[~result.is_supported, "is_candidate"].any())
+            self.assertTrue(
+                set(segments.segment_id) - set(result.loc[result.is_candidate, "segment_id"])
+            )
+            invalid = pd.read_csv(root / "invalid/rate_above_cap.csv", sep=";")
             self.assertTrue(invalid.rate_pct.gt(invalid.category_id.map(cats.r_max_pct)).all())
-            self.assertTrue(json.loads((root / "manifest.json").read_text())["is_fixture"])
-            self.assertEqual(root, generate(Path(directory)))
+            generate(root)
+            self.assertEqual(
+                manifest["files"], json.loads((root / "manifest.json").read_text())["files"]
+            )

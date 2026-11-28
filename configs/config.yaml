@@ -1,0 +1,57 @@
+project:
+  name: cashback-intelligence
+  contract_version: "1.1.0"
+  random_state: 42
+
+paths:
+  raw_data: hackathon_cashback
+  processed_data: data/processed
+  artifacts: artifacts
+  models: artifacts/models
+  submission: submission.csv
+
+periods:
+  organic_start: "2024-01"
+  organic_end: "2024-12"
+
+  train_start: "2025-01"
+  train_end: "2025-06"
+
+  validation_start: "2025-07"
+  validation_end: "2025-07"
+
+  test_start: "2025-08"
+  test_end: "2025-09"
+
+  history_end_exclusive: "2025-10-01"
+
+  forecast_start: "2025-10"
+  forecast_end: "2025-12"
+
+policy:
+  scope: segment_quarter
+
+segmentation:
+  method: auto
+  n_clusters: null
+  candidate_clusters: [3, 4, 5, 6, 7, 8, 9, 10]
+  min_group_size: 50
+
+ml:
+  selected_model: auto
+  models:
+    - seasonal_naive
+    - statistical_uplift
+    - catboost_s_learner
+
+optimization:
+  method: milp
+  fallback: greedy
+  objective_mode: profit
+  lambda_client_value: 0.0
+  risk_beta: 0.0
+  exclude_unsupported_candidates: true
+
+dashboard:
+  enable_simulator: true
+  use_mock_data: false

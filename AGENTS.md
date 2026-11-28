@@ -1,431 +1,2806 @@
-# AGENT.md — Т-Банк × ВШЭ: персональный кешбэк
+# AGENTS.md — Cashback Intelligence
 
-> Общая спецификация для пяти участников и их AI-агентов. Язык обсуждения и документации — русский, имена модулей, функций, полей и коммитов — английский. Цель: сдаваемый CSV, сильная экономически обоснованная стратегия, интерактивный дашборд и максимум по рубрике 22/22. Документ является планом реализации, а не утверждением о выполненных экспериментах.
+## Т-Банк × ВШЭ — персональный кешбэк
 
-## 0. Инструкции для каждого агента
+Общая инженерная спецификация проекта для команды из пяти участников и их AI-агентов.
 
-1. Перед изменениями прочитай этот файл, `docs/decisions.md`, `docs/contracts.md`, текущие задачи в `docs/status.md` и существующий код. Не начинай проект заново, если репозиторий уже существует.
-2. Работай только в зоне своего владельца (раздел 5). Не изменяй чужие контракты без согласования с backend и капитаном. Если зависимость не готова, реализуй тестовую фикстуру с тем же контрактом, явно отметив `synthetic_fixture`.
-3. Приоритет P0: правила и валидный submission → воспроизводимый baseline → end-to-end → модель и оптимизация → дашборд/защита. P1 — повышение качества и сравнение методов; P2 — необязательные улучшения. Не оставляй интеграцию на последние минуты.
-4. Каждый этап заканчивай проверяемым результатом: код, тест, команда запуска, путь к артефакту, реальная метрика или явно описанный блокер. Не придумывай метрики, результаты, размеры сегментов, официальные правила или содержимое данных.
-5. Не меняй исходные CSV, не используй данные после 2025-09-30 для финального обучения. На backtest признаки и сегменты строятся только из прошлого относительно проверяемого месяца. Не подгоняй решение под leaderboard через угадывание клиентов или скрытых данных.
-6. Не коммить исходные данные, токены, `.env`, большие модели и временные артефакты. Секреты только локально; отправку на сервис выполняет капитан/назначенный человек. Не загружай данные во внешние LLM/API без разрешения. Используй идентификаторы только для join и вывода.
-7. Отдавай предпочтение простому работающему коду: типизация публичных интерфейсов, функции с одной ответственностью, логирование, детерминированные seed=42, минимум зависимостей. Запускай тесты своей зоны и сообщай о непроверенных частях.
-8. После задачи обнови статус: `owner | task | DONE/BLOCKED/IN_PROGRESS | artifact | test | next`. При конфликте правил останови финальный экспорт, а не всю разработку.
+Цель проекта — разработать воспроизводимую систему сегментного назначения кешбэка, максимизирующую ожидаемую экономическую ценность при соблюдении ограниченного бюджета.
 
-## 1. Источники и подтверждение правил (P0, первые 15 минут)
+Цель команды — подготовить сильное ML-решение, валидный submission, интерактивный дашборд и убедительную защиту по критериям хакатона.
 
-Источники: `Презентация кейса.pptx`, слайды 2–6; `Презентация кейса pdf(2).pdf`, страницы 7–13, 15–25; `Технический бриф хакатона.pptx`, слайды 2–12; `Кейс хакатон.docx`, разделы 1–3. Машиночитаемые `offer_rules.json` и `submission_template.csv` упомянуты в DOCX, но не были предоставлены при написании этого плана. CSV датасета также не были предоставлены. Фактические поля/разделители, размеры, единицы и правила необходимо проверить после получения данных.
+Рабочее название продукта: Cashback Intelligence.
 
-| Параметр | PPTX/PDF — рабочий профиль `monthly` | DOCX — альтернативный `segment_quarter` |
-|---|---|---|
-| Бюджет | 0.4% квартальной базы | 0.25% квартальной базы |
-| Период | Октябрь, ноябрь, декабрь 2025; ставки могут меняться | Один набор на весь квартал |
-| Гранулярность | Клиент × месяц; сегментация необязательна по PPTX, но оценивается | Одинаковые ставки и категории для клиентов сегмента |
-| Формат CSV | `user_id;month;category_id;rate_pct` | `user_id;category_id;rate_pct` |
-| Минимум | 300 строк | Не указан |
-| Число клиентов / операций / назначений | 1535 / 2 970 349 / 13 903 | 1535 / около 2.96 млн / 13 658 |
-| Score | маржа × прирост оборота − 0.7 × кешбэк | Обсуждается полная экономическая стоимость; коэффициент 0.7 не указан |
+Активный контракт: CONTRACTS.md 1.1.0.
 
-**Решение по умолчанию, не подтвержденное организаторами:** `monthly`, так как PPTX содержит правила сервиса оценки. Капитан сверяет с актуальным `offer_rules.json`, шаблоном и судьей. При расхождениях фиксирует авторитетный источник и ответ в `docs/decisions.md`, backend обновляет `config/rules.yaml` и контракт, все участники получают уведомление. До этого допустим локальный прогон, но не официальная загрузка. Не пытайся объединить противоречивые правила в один CSV.
-
-Предлагаемый конфиг (внутренняя схема, не копия официального JSON):
-
-```yaml
-profile: monthly
-confirmed: false
-history_end_exclusive: '2025-10-01'
-base_year: 2024
-months: ['2025-10', '2025-11', '2025-12']
-allowed_rates_pct: [1, 2, 3, 5, 7, 10]
-max_categories: 3
-budget_fraction: 0.004
-min_submission_rows: 300
-submission_columns: [user_id, month, category_id, rate_pct]
-submission_separator: ';'
-policy_scope: user_month # segment_month или segment_quarter
-score_cashback_weight: 0.7
-seed: 42
-```
-
-Для `segment_quarter`: budget_fraction=0.0025, policy_scope=segment_quarter, min_submission_rows=null до подтверждения, колонки без month. Внутренние данные всегда содержат month; экспорт сжимает одинаковые условия квартала только после проверки. Коэффициент score для альтернативного профиля не считать официальным, пока он не подтвержден. Общая экономическая модель с полным кешбэком доступна при обоих профилях. Разделитель, кодировку, правила ошибок/возвратов, округление стоимости, идентификаторы и валидность пустого назначения проверить по официальным материалам/сервису. Не выдумывать JSON-ключи организаторов.
-
-## 2. Бизнес-цель и математика
-
-Покупка, которую клиент совершил бы и без акции, не является дополнительным доходом. Модель должна предсказывать реакцию на назначение, а не только популярность категории.
-
-Обозначения: u — клиент, t — месяц, c — категория, r — ставка в процентах (например 5), p=r/100, m_c — доход банка на рубль оборота (например 0.02), x(u,t,c,r) ∈ {0,1} — назначение.
-
-**Расчетный бюджет (hard constraint):**
-
-- B_uc = сумма положительных покупок клиента u в категории c за все 12 месяцев 2024 / 12. Месяцы без покупок дают ноль. Не делить на число активных месяцев. Политику учета ошибок/дубликатов сверить с evaluator; сохранять отдельный расчетный ledger, не использовать очищенные от выбросов модельные суммы для бюджета.
-- B_total = 3 × Σ_(u,c: eligible=1) B_uc.
-- Limit = budget_fraction × B_total.
-- Cost(u,t,c,r) = B_uc × p. Сумма Cost по всем выбранным строкам за квартал ≤ Limit. Для фиксированного предложения на квартал стоимость 3 × B_uc × p.
-- Каждому клиенту в месяц 0–3 разных категорий; не больше одной ставки на (u,t,c); только eligible=1; r ∈ allowed_rates и r ≤ r_max_pct. Доля бюджета глобальная, не отдельная на месяц или сегмент.
-- Для сегментной стратегии Cost(g,t,c,r) = Σ_(u∈g) B_uc × p. При квартальном профиле решение единое для всех трех месяцев и всех клиентов группы; нельзя исключать отдельных клиентов ради бюджета.
-
-**Прогноз и целевая функция:**
-
-- μ0 = E[Y(u,t,c) | do(rate=0), X до месяца t]; μr = E[Y | do(rate=r), X]. Y — оборот в согласованной с ML метрике; базовая версия — положительные успешные покупки. Проверить, насколько evaluator учитывает возвраты; для экономического анализа дополнительно показать net оборот.
-- Δ = μr − μ0 (отрицательные значения сохранять). Начисленный ожидаемый кешбэк C_hat ≈ p × μr для положительных покупок, при наличии фактического механизма начисления откалибровать на `cashback_rub`. Не подменять C_hat расчетной Cost.
-- V_score = m_c × Δ − 0.7 × C_hat — приближение официального score PPTX; V_profit = m_c × Δ − C_hat — оценка полного дополнительного финансового результата банка. Не называть V_profit фактической прибылью.
-- Для мульти-категорий предполагаем аддитивность эффектов в MVP; возможное перетекание расходов и взаимодействие акций — ограничения модели. Проверяем общий оборот клиента в исторических экспериментах как диагностическую метрику при наличии времени.
-- Стратегия: максимизировать Σ V_score × x (или робастную оценку) при hard constraints. Для `segment_month` агрегировать V_score по членам группы; `segment_quarter` дополнительно суммировать по месяцам. Бюджет не обязан исчерпываться. 300 строк — ограничение сдачи, а не показатель качества.
-
-Пример (иллюстрация, не метрика датасета): B_uc=1000 ₽/мес, μ0=1000, μr=1800, r=1%, m_c=0.03. Δ=800, C_hat=18, Cost=10, V_score=11.4 ₽, V_profit=6 ₽. Эти три денежные величины различаются. При отсутствии uplift кешбэк может дать отрицательный результат даже в популярной категории.
-
-## 3. Архитектурное решение
-
-**Batch-first modular monolith + read-only API/dashboard.** Обучение и подбор выполняются пакетно, не по HTTP-запросу. Дашборд читает один и тот же неизменяемый snapshot, из которого экспортируется submission. PostgreSQL, брокер, микросервисы, Kubernetes и нейронные сети не нужны для MVP. Возможность масштабирования показываем через отделение вычислений и хранения, а не количество сервисов.
-
-```mermaid
-flowchart TD
-  RAW[Raw CSV + official rules] --> PRE[Backend: schema + cleaning + monthly panel]
-  PRE --> BASE[2024 budget ledger]
-  PRE --> SEG[ML1: features + segmentation]
-  PRE --> ML[ML2: baseline + causal response]
-  SEG --> ML
-  ML --> CAND[Candidate predictions for Oct-Dec]
-  SEG --> OPT[Backend: constrained optimizer]
-  BASE --> OPT
-  CAND --> OPT
-  OPT --> VAL[Independent validator]
-  VAL --> RUN[Immutable run snapshot]
-  RUN --> CSV[submission.csv]
-  RUN --> API[FastAPI read-only]
-  RUN --> ANA[Analytics: DuckDB views]
-  ANA --> DASH[Streamlit + Plotly dashboard]
-  API -. optional dashboard transport .-> DASH
-  RUN --> CAP[Captain: metrics + defense + submission]
-```
-
-Стек (предложение команды, не требование): Python 3.11/3.12 (единая проверенная версия), DuckDB для CSV→агрегатов→Parquet/SQL, NumPy/Pandas для ML-таблиц, scikit-learn, CatBoost при наличии, SciPy MILP/HiGHS (плюс независимый greedy fallback), FastAPI + Uvicorn, Streamlit + Plotly, pytest, Git. Не добавлять Polars параллельно DuckDB без реальной причины. Без GPU. Docker необязателен: сначала проверенный локальный запуск. Зафиксировать реальные версии зависимостей в requirements/lock после первого smoke test.
-
-```text
-cashback-hackathon/
-├── agent.md                  # общие инструкции (этот файл)
-├── README.md                 # команды, результаты, ограничения
-├── pyproject.toml
-├── requirements.txt
-├── .gitignore
-├── .env.example
-├── config/
-│   ├── rules.yaml             # backend + captain
-│   └── experiment.yaml        # seed, cutoffs, model options
-├── data/
-│   ├── raw/                   # immutable, gitignored
-│   └── processed/             # parquet, gitignored
-├── src/cashback/
-│   ├── cli.py                 # backend: prepare/train/predict/optimize/validate/run
-│   ├── config.py
-│   ├── data/                  # backend: ingest, clean, panel, budget ledger
-│   ├── contracts.py           # backend: schemas + types
-│   ├── segmentation/         # ML1: features, fit, assign, profile
-│   ├── ml/                   # ML2: features, response, backtest, predict
-│   ├── optimization/         # backend: candidates, solver, fallback, validator, export
-│   ├── api/                  # backend: read-only routes, schemas, repository
-│   └── analytics/            # analytics: queries, metrics, views
-├── dashboard/app.py          # analytics: Streamlit UI
-├── tests/
-│   ├── fixtures/
-│   ├── test_data.py
-│   ├── test_segmentation.py
-│   ├── test_ml.py
-│   ├── test_optimizer.py
-│   ├── test_validator.py
-│   └── test_api.py
-├── artifacts/runs/<run_id>/   # immutable outputs, gitignored
-├── docs/                      # contracts, status, decisions, EDA, experiments, pitch
-└── scripts/                   # optional reproducible commands
-```
-
-## 4. Контракты данных (заморозить к 11:30)
-
-Идентификаторы `user_id`, `category_id`, `segment_id` — строки без неявного преобразования ведущих нулей; `month` — строка YYYY-MM, timestamps — datetime, `rate_pct` — целое число процентов (0 только внутри модели), `*_rub` — float64 в аналитике; бюджетный ledger — DECIMAL/Decimal без промежуточного округления, точная конвенция после сверки с evaluator. Схемы валидируются на границах. Nullable поля явно описывать. Все ключи уникальны, join с проверкой кардинальности.
-
-| Артефакт | Владелец | Ключ | Обязательные поля помимо ключа |
-|---|---|---|---|
-| `data/processed/users.parquet` | BE | user_id | поля users, bank_segment (переименовать исходный segment), разрешенные признаки |
-| `data/processed/categories.parquet` | BE | category_id | name, slug, eligible, m_c, r_max_pct |
-| `data/processed/monthly_panel.parquet` | BE | user_id, month, category_id | spend_pos_rub, refund_rub (неотрицательная величина), spend_net_rub, txn_count, cashback_rub, assigned_rate_pct, has_offer |
-| `data/processed/budget_base.parquet` | BE | user_id, category_id | base_2024_month_rub, eligible |
-| `data/processed/data_quality.json` | BE | — | row_counts, nulls, error_labels, duplicates, excluded, cleaning_policy, raw_fingerprint |
-| `segments.parquet` | ML1 | user_id | segment_id, segment_name, feature_cutoff |
-| `segment_profiles.parquet` | ML1 | segment_id | n_users, spend_mean_rub, txn_mean, top_categories (JSON/list), описание, method |
-| `candidates.parquet` | ML2 | user_id, month, category_id, rate_pct | segment_id, mu0_rub, mur_rub, uplift_rub, expected_cashback_rub, support_n_treated, support_n_control, confidence_flag, model_id; optional uplift_se_rub |
-| `selected_offers.parquet` | BE | user_id, month, category_id | segment_id, rate_pct, base_2024_month_rub, budget_cost_rub, mu0_rub, mur_rub, uplift_rub, expected_cashback_rub, score_hat_rub, profit_hat_rub, decision_reason, model_id |
-| `backtest_metrics.json` | ML2 + ML1 | — | cutoffs, folds, methods, spend_mae, supported_policy_value, matched_count, diagnostics, limitations |
-| `submission.csv` | BE | profile-dependent | точный формат раздела 1 |
-| `validation.json` | BE | — | valid, violations, budget_limit_rub, budget_used_rub, rows, users_with_offers, profile, confirmed |
-| `metrics.json` | BE + analytics | — | score_hat_rub, profit_hat_rub, uplift_hat_rub, expected_cashback_rub, budget_*_rub, coverage, solver_status, model_id, run_id |
-| `manifest.json` | BE | run_id | schema_version, created_at, git_commit, raw_hash, config_hash, model_id, seed, cutoffs, artifact_hashes, is_fixture |
-
-Все файлы без `data/processed/` находятся в `artifacts/runs/<run_id>/`. Таблицы `selected_offers` и `segments` — единственный источник истины для результата. `metrics.json` проверяется повторной агрегацией selected_offers. При отсутствии предложения клиент остается в segments, но не в selected_offers. В `candidates` нет rate=0, baseline хранится в mu0; rate=0 допустим только в обучении/предсказании контрольного сценария. Для каждого финального user/category/month одна и та же mu0 при всех r. `support_n_*` — фактические наблюдения соответствующей группы, если модель глобальная определить область поддержки в docs; не выдумывать доверительные оценки. Данные прогонов пишутся сначала во временную директорию, публикуются после проверки атомарно; `latest` — указатель на валидный нефейковый run. Дашборд принимает конкретный run_id, не смешивает результаты разных прогонов.
-
-## 5. Разделение команды и агентов
-
-### BE — Backend / интеграция / оптимизатор (пользователь)
-
-Владеет `src/cashback/{data,optimization,api,config.py,contracts.py,cli.py}`, конфигом, общими тестами, сборкой, экспортом. Не обязан обучать ML или рисовать dashboard. Оптимизатор — задача BE с математической консультацией ML2. P0 задачи по порядку:
-
-- BE-01: scaffold, venv, gitignore, config, schemas, небольшой deterministic fixture, README команд. Попросить остальных согласовать контракт, сразу выдать fixture dashboard/ML.
-- BE-02: проверить raw schemas, загрузить через DuckDB с явными типами, quality report, агрегаты и независимый ledger. Передать ML панель к 12:00. Не ждать ML для следующих шагов.
-- BE-03: реализовать `optimize(candidates, budget_base, categories, rules, segments)`, сначала greedy + feasibility repair/проверка минимума строк, затем MILP; функции экономического расчета и бюджетных ограничений централизованы.
-- BE-04: `validate_submission(path, raw_or_ledger, categories, users, rules, segments)` — независимая перепроверка CSV, не доверять cost из оптимизатора; `export_submission` — deterministic sort, без индекса, точный header.
-- BE-05: CLI и run snapshots; локальный end-to-end на фикстуре и baseline; передать реальный валидный run капитану и аналитику.
-- BE-06: read-only FastAPI, /docs, health, агрегаты/фильтры и скачивание; если время ограничено — Streamlit читает Parquet напрямую, CLI и validator важнее API.
-- BE-07: интеграционные тесты, чистый запуск и заморозка версии. Показать архитектуру, время прогона и масштабирование капитану.
-
-### ML1 — сегментация и поведенческие признаки
-
-Владеет `segmentation/`, тестами сегментации и профилями сегментов. P0: построить сегментацию на 2024 (стабильная, до кампаний) и правило назначения для новых/неактивных. Сравнить хотя бы `bank_segment`, rule-based RFM/категорийные доли и KMeans (k=3..8) по интерпретируемости, размерам групп, silhouette при корректной стандартизации, устойчивости seed/периодов и историческому policy value, если доступно. Не выдавать silhouette за бизнес-метрику. Выбрать одну схему, назвать группы по наблюдаемым данным, не заранее. Передать mapping/profile к 12:30, результаты сравнения к 14:00. Помочь ML2 с признаками и support по сегментам. P1: обновляемая сегментация только при корректном temporal backtest и четкой версии.
-
-### ML2 — оценка реакции на кешбэк и прогноз
-
-Владеет `ml/`, кандидаты и backtest. P0: проверка рандомизации/поддержки, простой прогноз без акции и shrinkage uplift по (segment,category,rate) или (category,rate) с fallback. К 13:15 выдать кандидатов с контрактом; к 14:00 — первую валидацию и сравнение. P1: CatBoost S-learner или T-learner при достаточном support, временная проверка, uncertainty, rate calibration, передача выбранной модели. Не использовать `cashback_rub` текущего месяца как признак, не обучаться только на пользователях, совершивших покупку.
-
-### AN — аналитика, EDA, дашборд
-
-Владеет `analytics/`, `dashboard/`, EDA и графиками. Сразу использует fixture для UI; не ждет backend/API, читает snapshot напрямую по согласованному контракту. Проверяет data quality, характер сезонности, распределения, сегменты, реакцию на ставку/маржу, интерпретации. К 14:00 UI с фильтрами и минимум 3 содержательными графиками; к 15:30 переключение на реальный snapshot; к 16:30 отчет с фактическими числами и 3–5 выводами. Передает капитану экспорт графиков и сценарий демонстрации. Проверяет, что фильтры реально меняют все относящиеся показатели.
-
-### CAP — капитан, продукт, защита, официальный рейтинг
-
-Владеет `docs/decisions.md`, `docs/status.md`, журналом отправок, презентацией, координацией. В начале подтверждает правила и токен/сервис, согласует scope; в течение дня собирает факты, не ждет 17:15 для начала слайдов. Проводит синхронизации, помогает устранять блокеры, ведет журнал попыток и выбирает модель по правилам сервиса. Готовит 5 минут объяснений + 2 минуты демо, резервные скриншоты, ответы жюри. Финальные публикации — только валидный нефейковый run.
-
-### Координация
-
-Ветки: `backend/core`, `ml/segments`, `ml/response`, `analytics/dashboard`, `docs/pitch`; отдельный worktree/clone для каждого агента, чтобы не пересекаться. Короткие commits, merge небольшими порциями, PR/проверка владельцем контракта; не перезаписывать рабочие файлы другого участника. `main` поддерживается запускаемым. Капитан фиксирует cutoffs/решения; каждый передает артефакты с run_id и командой воспроизведения. Контракт меняется через согласованный diff, version bump и обновление фикстур/тестов. Не хранить гигантские parquet в Git; передавать через согласованное локальное/командное хранилище.
-
-## 6. Данные: алгоритм предобработки и признаки
-
-Файлы из технического брифа: users.csv (анкета), transactions.csv (tx_id,user_id,card_index,ts,amount_rub,cashback_rub,error,channel,merchant_id,mcc,category_id,merchant_city,region), offers_log.csv (user_id,month,category_id,rate_pct), categories.csv (category_id,slug,name,eligible,m_c,r_max_pct), cards.csv (user_id,card_index,card_type,has_chip,credit_limit_rub,open_ym), mcc_catalog.csv (mcc,mcc_description,category_id). Дополнительные поля users см. бриф. Реальная схема и фактические counts — после ingest.
-
-Порядок:
-
-1. Прочитать schema, delimiter/encoding, head, nulls, cardinality, date bounds, типы ID, ошибки и уникальность tx_id. Считать сырой fingerprint. Проверить ссылки users/categories; отдельно отчет об unknown IDs. Не исправлять незаметно. Дубликат с конфликтующими данными — ошибка или карантин, не произвольный first.
-2. Нормализовать строковые значения и пропуски; `error` сначала исследовать (не предполагать, что пустая строка и NaN единственные успешные значения), определить successful. MCC использовать для сверки/документированного восстановления, если подтверждено; не размножать строки join. Отрицательные суммы — возвраты, а не выбросы. Для модельного gross исключать их, для net учитывать отдельно; фактический cashback хранить без произвольного знака/округления. Аномалии исследовать, winsorize только модельные признаки/таргеты и только по train; проверить, не исказили ли экономическую оценку. Бюджет — отдельный ledger с точными официальными правилами.
-3. Сформировать агрегаты на (user_id,month,category_id) через DuckDB, включая месяцы без операций; полный panel eligible категорий для обучения (и другие категории для поведенческих признаков при необходимости). Левый join offers по трем ключам, отсутствующее назначение = rate=0. Проверить отсутствие конфликтов повторного назначения, отличать назначение от факта покупки и выплаты. Назначение без покупки: Y=0, rate>0. Неназначенная категория без покупки: Y=0, rate=0. Учитывать момент доступности клиента, если известен; не объявлять несуществовавший аккаунт контрольным наблюдением без проверки.
-4. 2024 — no-treatment baseline, сезонность и сегментация; 2025-01..09 — randomized offers + контрольные наблюдения. При обучении по 2025 контроль — те, кому не назначено предложение в данной категории и месяце, а не те, кто не получил выплаты. Проверить, может ли клиент иметь акции в других категориях; это потенциальный spillover.
-5. Features только as-of начала месяца: лаги 1/3/6 месяцев, средние/суммы/частоты, recency, доля категории, активные месяцы, средний чек, дисперсия/тренд, month-of-year, baseline в том же месяце 2024, доля online/NFC, previous offer rate (при необходимости, только прошлый месяц), маржа и category_id. Для Q4 предсказаний все признаки зафиксированы на 2025-09-30: октябрьские фактические покупки не известны для ноябрьского прогноза. Использовать фиксированный срез и календарный месяц, либо явно моделировать рекурсивно (P2, не нужно).
-6. Сегментация: log1p объемов, RFM, доли категорий, активность, сезонность; scaler и imputer fit на допустимой истории. `users.segment` — bank_segment, не подменять своей сегментацией. `age_at_window_end` — возраст на конец 2025, не использовать напрямую; при необходимости вычислить возраст as-of. Не использовать финансово/демографические snapshot-поля с неизвестной датой состояния в temporal validation; предпочтение транзакционным признакам. Пол, долговая нагрузка, кредитный рейтинг не нужны для MVP; анализ групп — без дискриминационных решений, минимизация данных.
-7. Доказательства: сохранить реальные counts до/после очистки, примеры ошибок/пропусков, долю no-spend, сверку сумм с raw, список feature names и cutoff. Валидация: нет неизвестных FK в финальном наборе, нет будущих транзакций, panel unique, spend_pos/refund ≥0, spend_net=spend_pos-refund, baseline cost denominator=12.
-
-## 7. ML: реалистичный план на хакатон
-
-### M0 — обязательный baseline
-
-Прогноз без акции: средний/сезонный оборот за 2024 с поправкой на тренд по прошлым месяцам контроля 2025 (или простое сглаживание, если мало наблюдений). Сравнить naive 1% top-category как бизнес-baseline (оптимизировать под те же ограничения и покрытие; не подавать незаконный CSV). Еще один baseline — no offer, score=0 по определению сравнения, но он не подходит для загрузки при минимуме 300. Для реального первого submission использовать M1, либо простую M0 эвристику с честным описанием предположения о реакции, если M1 блокирован. Не выдавать популярность за uplift.
-
-### M1 — основной надежный метод: сегментный uplift с частичным пуллингом
-
-Проверить рандомизацию по данным: распределение ставок/категорий/месяцев, баланс предтритмент-признаков, support control и treatment, неравномерность propensity по контексту. Для исторического месяца построить baseline b из прошлых данных; Z=Y−b (variance reduction). Сравнить mean(Z | rate=r) − mean(Z | rate=0) внутри category, segment и по сопоставимым месяцам/контекстам. При неравных вероятностях учитывать страты/propensity (см. M2 validation). Сгладить шум: tau_shrink = w*tau_group + (1−w)*tau_parent, w=n_eff/(n_eff+α), n_eff гармонического типа 1/(1/n_t+1/n_c), α выбрать по temporal validation. Parent — category/rate, далее более общая оценка; не экстраполировать неизвестный treatment без флага. Учитывать абсолютные и относительные различия, отрицательный uplift не обнулять в отчете; прогноз оборота неотрицателен. Для каждой разрешенной ставки прогноз μr=max(0, μ0+tau_shrink). Калибровать на held-out месяцах. Сохранить support, уровень fallback и интервал/оценку ошибки, если посчитаны корректно. Для низкой поддержки использовать консервативную стратегию.
-
-### M2 — улучшение: CatBoost S-learner / alternative T-learner
-
-Один pooled regressor на наблюдениях 2025 (Y или residual Y−baseline), признаки до месяца, category, segment, assigned_rate, календарные признаки. Rate как числовой treatment или категориальный с явным 0. Train на фактической назначенной ставке; для одного X предсказать сценарии rate=0 и все допустимые r, разность дает оценку условного эффекта. CatBoostRegressor с ограниченными depth/iterations и early stopping на временной валидации. Не использовать `user_id` как категориальный признак. Если редкие ставки, предпочесть pooled S-learner, а не независимые модели для каждого r. T-learner — сравнение при support и времени. Альтернатива: two-part model вероятность покупки × ожидаемый чек/сумма, если нулей очень много. Не обещать точный causal effect без предпосылок: randomized treatment при проверенной поддержке/балансе, корректный учет контекста и отсутствие сильного interference.
-
-### Temporal backtest и оценка качества (P0)
-
-- Пример folds: train 2025-01..06 → validate July, train 01..07 → validate August, final holdout September после выбора метода; для финала fit 01..09. Если мало времени: train 01..07, validation Aug, holdout Sep. 2024 доступен во всех folds; лаги строго до тестового месяца. Если holdout уже использован для выбора, назвать его validation, не независимым test. Fit preprocessing внутри fold; кластеризация на 2024 может быть общей.
-- MAE/RMSE по фактическому spend на observed treatment — качество factual prediction, но не доказательство uplift. Показать сравнительную таблицу M0/M1/M2 (или M0/M1, если M2 не успели), время, calibration по ставкам, средний uplift с support. Не использовать AUC, если цель непрерывный оборот. Для каждой стратегии одинаковые cutoffs, rules и budget convention.
-- Для оценки политики использовать randomized logged data. Если известны/надежно оценены propensity p(a|X), есть overlap и единица решения корректна, применить IPS или doubly robust на held-out. Для одной user-month-category: reward_obs = m_c*Y − k*cashback_actual; no-offer policy reward baseline вычесть на той же популяции. DR(π)=mean[q(X,π(X)) + I(A=π(X))/p(A|X)*(R−q(X,A))]; value uplift = DR(π)−DR(0), где q — модель reward, обученная без validation rows. Зафиксировать способ оценки propensity (не предполагать равномерную выдачу), долю matches, min p, ESS=(Σw)^2/Σw², clipping и sensitivity. При отсутствии support не выдавать off-policy value как надежный; показать supported strata comparison + ограничения. Для множественных одновременных акций это приближение по категории, не доказательство joint policy effect. Cluster bootstrap по клиенту, если время и support; не ресемплировать строки как независимые.
-- Для backtest политики формировать кандидатов и оптимизировать до раскрытия фактического outcome месяца; распределить бюджет на проверяемый горизонт с явно описанным правилом (например 1/3 для одномесячного теста). Не сравнивать несопоставимые горизонты. Сохранить отрицательные результаты и неопределенность. Оценивать отдельно predicted score, off-policy estimate, public leaderboard и полный proxy-profit.
-
-### Финальный прогноз и инновация
-
-Сгенерировать декартово произведение users × 3 месяца × eligible categories × допустимые rates, батчами; для всех моделей одинаковый контракт. Для no-history клиента fallback к общему/category-сегментному среднему с флагом. Не считать нулевой baseline основанием для бесконечного ROI. Инновационный подход для защиты: объединяем сегментацию, причинную оценку реакции и оптимизацию глобального бюджета; P1 — robust score `V_score − λ * uncertainty_rub` или shrinkage с явным sensitivity. Не заявлять, что это уже проверено, пока нет эксперимента.
-
-## 8. Backend: оптимизация, валидация и API
-
-### 8.1. Решатель (P0)
-
-Отдельный модуль решателя принимает candidates и ledger, не знает о CatBoost или Streamlit. Сначала проверяет coverage кандидатов, соединяет категории/сегменты, пересчитывает cost и value, исключает запрещенные ставки. Не исключать все отрицательные кандидаты без проверки min_rows. Удалять только заведомо доминируемые варианты внутри одной группы назначения при одинаковом количестве экспортируемых строк (cost не меньше и value не больше другого). При робастном objective хранить отдельно raw score и optimized value.
-
-Для `user_month` переменная x для каждого (u,t,c,r); для `segment_month` — (g,t,c,r); для `segment_quarter` — (g,c,r) с агрегатами трех месяцев. Вес `rows_i` для user_month=1, segment_month=size(g), segment_quarter=size(g) в официальном CSV без month. Внутренние selected_offers квартальной стратегии разворачиваются по трем месяцам, но проверка min_rows выполняется по экспортируемому CSV. Для `segment_month` во всех месяцах одни и те же членства (MVP). Все члены включаются при выборе, даже если у кого-то нулевой baseline.
-
-```text
-maximize Σ value_i * x_i
-subject to
-    Σ cost_i * x_i <= budget_limit
-    Σ_r x_[entity,period,category,r] <= 1
-    Σ_(category,r) x_[entity,period,category,r] <= 3
-    Σ rows_i * x_i >= min_submission_rows    # только если задано
-    x_i ∈ {0,1}
-```
-
-1. Greedy fallback: сначала положительные значения, сортировка по value/cost, затем value, затем ключ для tie-break; cost=0, value>0 — приоритет, но subject to cap/category/rows. Хранить счетчики, использовать единый can_add. Для сравнения также greedy по абсолютному value. Не обещать оптимальность.
-2. Если минимум строк не достигнут, не записывать произвольные строки: попытаться добавить допустимые варианты с минимальным cost и наименьшим падением objective; при необходимости построить отдельное дешевое feasible решение, заменить/удалить дорогие варианты, или выполнить feasibility MILP. При 300 строках user_month использовать сначала самых дешевых кандидатов с учетом лимита и предпочтением большего value. Для сегментных блоков проверять фактический размер. Если greedy не смог, это не доказательство infeasibility.
-3. P1/при наличии времени: `scipy.optimize.milp` (HiGHS) с sparse constraints, `integrality=1`, bounds 0..1, minimize −value, time_limit 30–120s, контролируемый mip_rel_gap. На user-level использовать ограничение времени и sparse matrix, не строить плотную матрицу. Сегментная оптимизация намного меньше. Сохранять статус solver, objective, gap при наличии, elapsed; при timeout принимать только проверенный feasible incumbent. При отсутствии incumbent — fallback. Сравнить greedy vs MILP на одинаковых входах, не объявлять global optimum при timeout. При rounding 0/1 перепроверить все hard constraints независимым валидатором; при превышении бюджета — repair или fallback, не игнорировать.
-4. Большая база: лагранжева релаксация `value−λ*cost`, для каждой entity/period выбрать лучшую ставку по каждой категории и top-3 положительных; искать λ по бюджету, обработать разрывы и выполнить глобальный repair. Сегментная версия оптимизируется на агрегатах, затем разворачивается, поэтому масштабирование не требует огромного MILP. Min rows учитывать отдельным constraint/feasibility step; двоичный поиск λ сам по себе не гарантирует оптимум или минимальное покрытие.
-5. Сравнить результаты при user_month и segment_month по одной экономике/бюджету. Если подтвержден segment_quarter, user_month не допускается как финальный вариант, только как исследовательский ориентир. Не жертвовать валидностью для улучшения публичного score.
-
-### 8.2. Независимый валидатор и экспорт
-
-Validator читает фактический CSV как строки и источники справочников/ledger, а не память оптимизатора. Проверяет:
-
-- Кодировку и точный header/порядок/разделитель, отсутствие index, пустых ключей, extra columns, NaN/inf, нецелых ставок и malformed CSV.
-- user/category FK, eligible, allowed_rates_pct и категорийный cap; months только из config; уникальность ключа (user,month,category) или (user,category) в зависимости от profile; не более 3 категорий на клиента в соответствующем периоде.
-- При сегментном профиле сопоставить множества (category,rate) всех пользователей каждого сегмента, включая пустые; fixed-quarter профиль проверяет идентичность выбранных условий во всех трех внутренних месяцах до collapse.
-- Количество строк после экспорта, бюджет пересчитать по ledger с rate/100 (для fixed-quarter ×3). Ограничение ≤ без допуска, способ точного сравнения по правилам evaluator. Для надежности использовать небольшой документированный запас (например 0.1% лимита) в optimizer, а не ослаблять валидатор.
-- Полный результат `valid`, список нарушений с примерами, budget_used, budget_limit, remaining, rows, coverage; non-zero exit при ошибке. Проверка официального JSON/template и `confirmed=true` — отдельный release gate. Невалидный run не публикуется как latest. Если бюджет невозможно соблюсти при min_rows, вывести диагностическое объяснение; проверить официальный формат, кандидатов и feasibility solver, обратиться к капитану, не снимать constraint самостоятельно.
-- Экспорт: стабильная сортировка по user_id, month (если есть), category_id, integer rate, UTF-8/точная конвенция из шаблона, atomic write; сопоставить exported rows с selected_offers после раскрытия/сжатия, сверить суммы. Dashboard никогда не экспортирует отфильтрованный набор под именем official submission.
-
-### 8.3. API (P1, после работающего CSV и pipeline)
-
-FastAPI read-only; локальный demo не требует auth, не публиковать наружу необработанную анкету. API читает precomputed snapshot, не запускает тренировку. `run_id` безопасно разрешать по реестру, не принимать произвольные пути. При доступе через браузер CORS только для нужного origin; при Streamlit server-to-server обычно не нужен. SQL параметризовать; пагинация и верхний предел limit. Ошибки 400/422 для некорректного запроса, 404 для run, 503 при отсутствии валидного snapshot. OpenAPI автоматически, ручной smoke test и pytest TestClient.
-
-| Method & path | Назначение | Ответ |
-|---|---|---|
-| `GET /health` | Проверка процесса и готовности snapshot | status, ready, latest_run_id |
-| `GET /api/v1/runs` | Валидные прогоны | run_id, model_id, profile, created_at |
-| `GET /api/v1/runs/{run_id}/summary` | KPI с фильтрами | filtered + global budget, counts, value estimates |
-| `GET /api/v1/runs/{run_id}/segments` | Список и профили | segment_id, name, n_users, KPIs |
-| `GET /api/v1/runs/{run_id}/categories` | Справочник | category_id, name, eligible, m_c, r_max_pct |
-| `GET /api/v1/runs/{run_id}/offers` | Пагинированные назначения | total, limit, offset, items |
-| `GET /api/v1/runs/{run_id}/breakdown` | Агрегация | group_by=segment/category/month/rate, rows |
-| `GET /api/v1/runs/{run_id}/submission` | Полный валидный CSV | attachment, text/csv |
-
-Общие query filters: segment_id, category_id, month; необязательные, поддержка multiple values при необходимости. При пустом результате 200, zero counts, undefined ratio=null, не падать. Для KPI отдельно `budget_limit_global_rub` (не меняется от фильтров), `budget_used_filtered_rub`, `budget_used_global_rub`, `selected_users`, `population_users_in_segment`, `offers_count`, `uplift_hat_rub`, `cashback_hat_rub`, `score_hat_rub`, `profit_hat_rub`, `coverage_pct` с явно определенным знаменателем. При фильтре категории/месяца coverage = unique selected users / full population выбранных сегментов; подпись объясняет смысл. Не считать filtered selection из суммы distinct по нескольким месяцам. Аналитик реализует общую SQL-логику в `analytics/queries.py`, API использует ее при согласовании, без дублирования формул. Для MVP Streamlit читает parquet напрямую, но API должен выдавать те же агрегаты, если реализован.
-
-### 8.4. CLI и воспроизводимость (P0)
-
-Команды — предлагаемый публичный интерфейс; backend обязан реализовать и проверить их или обновить README с фактическим синтаксисом. Не обещать, что они уже существуют.
-
-```bash
-python -m venv .venv
-# activate .venv according to OS
-python -m pip install -e .
-python -m cashback.cli prepare --raw data/raw --config config/rules.yaml
-python -m cashback.cli train --config config/rules.yaml --model m1 --run-id baseline
-python -m cashback.cli predict --config config/rules.yaml --run-id baseline
-python -m cashback.cli optimize --config config/rules.yaml --run-id baseline
-python -m cashback.cli validate --config config/rules.yaml --run-id baseline
-python -m cashback.cli run --config config/rules.yaml --model m1 --run-id final-m1
-python -m pytest -q
-python -m uvicorn cashback.api.main:app --host 127.0.0.1 --port 8000
-python -m streamlit run dashboard/app.py
-```
-
-`prepare` кэширует агрегаты по raw/config hash; train/predict не обязаны быть внутри API. `run` оркестрирует шаги и прекращается при первой ошибке. Воспроизвести на другой машине из clean clone, зависимостей, исходных файлов, config и seed; проверить hash CSV и ключевые KPI (если backend ML недетерминирован, документировать tolerances и источники). Логировать время каждого шага и размер артефактов. При CLI split-шаге публиковать snapshot только после validate. Фикстура отдельной командой/директорией; никаких fake scores на защите.
-
-## 9. Дашборд и аналитика (3 балла за визуализацию + 3 за EDA)
-
-Одна аккуратная Streamlit-страница или 3 вкладки, без отдельной SPA. Указать run_id, метод, профиль правил, дату среза, статус валидации. Не смешивать фактическую историю и прогноз Q4: подписи «Исторические данные» / «Прогноз модели». Числа рублей и процентов с единицами, denominator, округление только на UI. Бюджетный лимит неизменен под фильтрами, используемый бюджет и выбранные назначения изменяются.
-
-**Вкладка «Стратегия» (обязательная):**
-
-- Фильтры сегмента, категории, месяца (при quarter все месяцы показывают одинаковую политику, денежные прогнозы могут отличаться). Сброс фильтров; понятное состояние отсутствия данных. KPI: бюджет использован/лимит, прогноз дополнительного оборота, ожидаемые выплаты, predicted score, proxy-profit, число клиентов и назначений. Не показывать глобальный score как фильтрованный.
-- Stacked/grouped bar: budget_cost по сегментам или категориям; глобальный остаток отдельно. Heatmap: segment × category с rate/coverage, для user-level не усреднять ставки без маркировки (показать доминирующую ставку и распределение, либо средневзвешенную с определением веса). Таблица selected_offers с rate, expected uplift, cost, value, reason; загрузка полного official CSV отдельно.
-- Сравнение baseline vs выбранная стратегия по метрикам на одинаковом горизонте. При отсутствии фактического backtest показать «не оценено», а не нули.
-
-**Вкладка «Клиенты и сегменты»:** размер, spend/activity, доли категорий, seasonality по месяцам 2024, визуальный профиль сегмента, сопоставление с bank_segment. Сравнить поведенческие различия и объяснить зачем алгоритм использует группы. При фильтре сегмента/cat корректно обновлять профиль и графики; если график не применим к фильтру (например размер сегмента), явно обозначить это и не изображать фильтрованность. Названия групп — только по реальным результатам.
-
-**Вкладка «Эффект кешбэка»:** число наблюдений на каждую ставку, uplift по категории/ставке с support/CI если рассчитан, историческое сравнение treatment/control, scatter margin vs expected value с размером точки по budget, waterfall `m_c*Δ − cashback*weight`. Для EDA показать хотя бы 3 интерпретированные закономерности: сезонность/категории, различия сегментов, реакция/маржа и стоимость. Каждая: числовое наблюдение, график, объяснение, действие алгоритма. Не выбирать выводы только по визуальной корреляции или малой выборке. Отдельно data quality и model comparison для защиты.
-
-Acceptance: один и тот же run_id во всех вкладках; минимум 3 содержательных графика; реальные фильтры по всем трем измерениям; ручные проверки «все», конкретный сегмент, конкретная категория, пустое пересечение; filtered sums совпадают с SQL/Pandas независимой агрегацией, CSV download hash совпадает с validated export. Фикстура не может быть финальным источником.
-
-## 10. План дня и точки интеграции
-
-Источник расписания: PDF, стр. 7–8: бриф 10:30–11:00, разработка 11:00–14:00 и 14:30–17:15, перерыв 14:00–14:30, stop code 17:15, подготовка 17:15–17:45, загрузка презентации до 17:45, защита 18:00–19:40. 7 минут на команду, из них 2 — демонстрация. Все сроки ниже — внутренние ориентиры; соблюдать официальные окна кодирования.
-
-| Время | Backend | ML1 | ML2 | Аналитик | Капитан / контрольная точка |
-|---|---|---|---|---|---|
-| 10:30–11:00 | обсудить интерфейсы | идея сегментов | экономика/score | макет дашборда | подтвердить правила, сервис, роли; без кодирования |
-| 11:00–11:30 | scaffold + fixture + config | изучить данные/контракт | метод baseline | запустить UI на fixture | зафиксировать contracts, rules, status |
-| 11:30–12:00 | ingest, panel, ledger | агрегаты/feature design | проверить randomization, propensity | EDA raw/quality | проверить data delivery |
-| 12:00–12:45 | greedy + validator | кластеры, mapping к 12:30 | M0/M1 support + прогноз | сегменты/графики | собрать сюжет презентации |
-| 12:45–13:15 | CLI, smoke test | profile/интерпретация | M1 candidates | фильтры, KPI | проверить обязательные артефакты |
-| 13:15–14:00 | реальный end-to-end + CSV | сравнить сегменты | temporal backtest | UI на реальном run при готовности | baseline demo, первая сдача при confirmed rules |
-| 14:00–14:30 | перерыв | перерыв | перерыв | перерыв | перерыв; без разработки |
-| 14:30–15:30 | MILP, API при готовности P0 | устойчивость/сегментный вариант | CatBoost M2, comparison | polished dashboard + EDA | записать фактические метрики; 2–3 осмысленные сдачи при готовности |
-| 15:30–16:15 | интеграция лучшего метода, regression tests | оценка стратегии | финальный fit и кандидаты | финальный run, сравнение графиков | принять выбранную архитектуру/метод |
-| 16:15–16:45 | clean run, повторная валидация | итоговые профили | проверить metrics | сверка KPI/CSV | контроль рубрики, демо, выбор/отправка финальной версии |
-| 16:45–17:15 | freeze features, исправлять только критические баги | проверка артефактов | проверка воспроизводимости | резервные скриншоты | release tag, убедиться в загрузке CSV по правилам |
-| 17:15–17:45 | STOP CODE, без изменений проекта | — | — | — | подготовка защиты и загрузка презентации |
-| 18:00–19:40 | готов ответить на техвопросы | сегментация | эффект/метрики | демо/выводы | защита в назначенный слот |
-
-Gates: 11:30 — все знают schema; 12:00 — real panel или эскалация; 13:15 — ML candidates либо fallback; 14:00 — валидный baseline run/дашборд, если данные и правила доступны; 15:30 — решение сравнения методов; 16:45 — frozen validated candidate; 17:15 — никаких изменений кода. Каждые 30–45 мин короткий sync: готово, блокеры, ожидаемый артефакт. При отставании отключить P2, затем API/Docker/сложную ML-модель, не отключать validator, dashboard, baseline и evidence.
-
-## 11. Сервис оценки и стратегия сдач
-
-Из PPTX слайда 6: Score=Σ(m_c×прирост оборота)−0.7×выплаченный кешбэк, среднее 32 прогонов против сценария без новых акций. До 10 сдач, интервал между принятыми ≥5 минут. На 30% клиентов выбирается первая сдача с максимальным публичным score, округленным до рубля; на остальных 70% определяется место. Не предполагать, что последняя загруженная версия автоматически итоговая. Неизвестны URL, точный submission deadline, механика ошибки, rounding budget; капитан уточняет.
-
-- Планировать 3–5 осмысленных вариантов вместо исчерпания лимита: M1 robust baseline; M1 с оптимизацией; M2 при подтвержденном улучшении; один сегментный вариант или изменение uncertainty; финальный только при наличии оснований. Все при confirmed rules и validated CSV. Количество — предложение, не обязательство. Не тратить отправки на отладку формата, насколько возможно проверять локально.
-- Журнал `docs/submissions.csv`: attempt, accepted_at, run_id, csv_hash, model_id, solver, profile, local_backtest, estimated_score, budget, row_count, public_score_reported, notes. Токен не записывать. Хранить точную копию каждого accepted CSV и согласованный snapshot. Следить за интервалом и стопкодом, не обещать загрузку после официального срока.
-- Публичный score — шумный сигнал на 30%, не основание для перебора десятков гиперпараметров и не доказательство выигрыша на скрытой части. Отбирать по локальной проверке, устойчивости, валидности; публичный рейтинг учитывать с оговоркой. Финальный dashboard должен показывать выбранный для защиты run; если сервис по собственному правилу выбрал другой, объяснить различие и иметь snapshot лучшего принятого варианта.
-
-## 12. Проверки качества, тесты и Definition of Done
-
-Обязательные unit/integration tests на маленьких искусственных данных с заранее вычисленными ожидаемыми значениями:
-
-| Test | Проверка |
-|---|---|
-| data budget | 1200 ₽ положительных покупок за 2024 → 100 ₽/мес; при 5% cost 5 ₽/месяц; отсутствие активных месяцев не меняет denominator 12; не eligible исключается из budget base |
-| returns/error/duplicates | возврат не увеличивает gross; ошибки учитываются по подтвержденной policy; конфликтующий tx_id и дубли offers не размножают join |
-| panel | no spend with offer, no spend without offer, missing category/month, uniqueness и type stability |
-| temporal | ни одна feature не использует target month, Q4 history frozen, no future records |
-| segments | каждый user ровно в одном сегменте, устойчивый mapping, no-history fallback |
-| prediction | μ0 consistent across rates, uplift=μr−μ0, неотрицательные μ, ставки только allowed+cap, support flag |
-| optimizer | небольшой brute-force oracle; budget equality/overflow; 4 категории, две ставки в одной категории, нулевая cost, отрицательная value, deterministic ties, min_rows, infeasibility, timeout fallback |
-| export monthly | 4 колонки, min 300 (в маленьком тесте override threshold), корректная уникальность и month, CSV roundtrip |
-| export quarter | 3 колонки, одинаковые назначения по сегменту и кварталу, cost×3, отказ при различии условий |
-| API/analytics | global budget неизменен, filtered sum корректна, zero rows, pagination, wrong filters/run ID, CSV hash |
-| e2e | fixture→processed→predictions→optimizer→validator→dashboard artifact; реальный clean run перед релизом |
-
-Релиз считается готовым только если: подтвержденный profile; независимый validator valid; фактический CSV соответствует template; snapshot не fixture; README реально запускается; тесты P0 проходят или неустраненные проблемы явно задокументированы (критические ошибки исключают релиз); dashboard берет тот же run и фильтры проверены; есть сравнение минимум двух подходов, временная проверка, интерпретация сегментов и EDA; капитан знает все ограничения и не использует неподтвержденные цифры. Сохранить `git tag hackathon-final` только после проверки. Отдельный список «реализовано / не успели / production roadmap».
-
-## 13. Масштабирование на десятки миллионов клиентов
-
-MVP измеряет фактическое время и память на текущих ~3 млн транзакций (точное число после чтения); не заявлять измеренный production throughput. Production proposal: хранить партиционированные по месяцу/хэшу пользователя Parquet в object storage/warehouse, инкрементально агрегировать месячный оборот, версионировать feature cutoffs и модель. Batch inference шардируется по пользователям, прогнозы/допустимые ставки рассчитываются векторно и батчами; модель не обучается на HTTP-запросе. Сегменты — компактные профили и mapping user→group, кандидаты агрегируются до (segment,month,category,rate). Оптимизация по сегментам или распределенная per-user Lagrangian evaluation с глобальным budget reconciliation; экспорт стримится, без загрузки десятков миллионов строк в RAM. Аналитический слой preaggregated по сегменту/категории/месяцу, API читает готовые агрегаты, dashboard не скачивает raw transactions. Production: оркестратор, мониторинг drift/quality/budget, модельные версии, контроль доступа, audit и A/B test. Никаких обещаний о скорости или масштабе без нагрузочного теста.
-
-## 14. Матрица оценивания — 22/22 (ориентир, не гарантированная оценка)
-
-Источник: технический бриф, слайд 12; PDF, стр. 25; DOCX, раздел 3. Каждая строка — конкретное доказательство для жюри.
-
-| Подкритерий | Баллы | Владелец | Доказательство / приемка |
-|---|---:|---|---|
-| Предобработка и признаки | 1 | BE+ML1+ML2 | quality report, нулевые месяцы, корректные ошибки/возвраты, cutoff, feature list |
-| Анализ и интерпретация | 3 | AN+ML1+ML2 | реальные графики сезонности/категорий, различий сегментов и реакции, 3–5 выводов с влиянием на алгоритм |
-| Сравнение и обоснование методов | 2 | ML2+ML1 | минимум 2 метода, временное сравнение, выбор по метрикам и ограничениям, support |
-| Графики и фильтры dashboard | 3 | AN+BE | работающий интерактивный dashboard на real snapshot; сегмент, категория, месяц; корректные KPI |
-| Работоспособность и воспроизводимость | 2 | BE+все | clean run, valid CSV, CLI, README, seed, manifest, pytest |
-| Модульность и масштабирование | 2 | BE | схема архитектуры, contracts, независимые модули, batch/segment production plan |
-| Читаемость кода | 1 | BE+все | структура repo, понятные функции, типизация, отсутствие лишних зависимостей и мусора |
-| Обоснование и использование сегментов | 2 | ML1+ML2+BE | сравнение сегментаций, профили, эффект/политика с реальным использованием группы |
-| Оригинальность подхода | 1 | ML2+BE | uplift+экономика+глобальная оптимизация, optional uncertainty; показать чем лучше naive |
-| Структура, наглядность, объяснения | 3 | CAP+AN | 5 минут рассказ + 2 минуты демо, понятные графики, числа, выводы |
-| Ответы жюри и аргументация | 2 | CAP+все | репетиция вопросов, честные ограничения, обоснование каждого решения |
-| **Итого** | **22** | | |
-
-## 15. Защита: сценарий 7 минут
-
-Предлагаемая структура: 6–7 слайдов, крупные цифры и графики, не скриншоты кода. 0:00–0:35 — проблема (не платить за органический оборот), 0:35–1:15 — данные и подготовка, 1:15–2:00 — сегменты и наблюдаемое поведение, 2:00–3:10 — uplift, сравнение методов, временная валидация, 3:10–4:10 — экономика и глобальная оптимизация, 4:10–5:00 — фактические результаты, воспроизводимость, масштабирование и ограничения. 5:00–7:00 — live dashboard: общие KPI и лимит, выбрать сегмент, категорию и месяц, показать изменение условий и объяснение одной ставки, показать валидный submission. Если сервис/интернет не работает — локальный run и заранее сохраненные скриншоты (обозначить резерв). Если есть вопросы в рамках семи минут, капитан согласует тайминг с организаторами.
-
-Вопросы для репетиции:
-
-- Почему не просто назначить кешбэк на любимые категории? Потому что цель — дополнительный оборот и экономический результат, а не органический spend.
-- Почему 0.7? Это коэффициент official score PPTX, не реальная доля расходов банка; дополнительно показываем полный proxy-profit.
-- Как отделили реакцию от сезонности? История 2024, сравнение с randomized assigned control и временные cutoffs; объяснить фактическую методику и ограничения.
-- Почему такие сегменты? Покажите sizes, category shares, stability, сравнение альтернатив, роль в прогнозе/решении.
-- Как выполнен бюджет? 2024 positive base/12, 3 месяца, единый лимит, независимый validator CSV; покажите реальные used/limit.
-- Почему именно этот метод? Таблица сравнения, support, время, предсказательный и policy metrics (не смешивать).
-- Что с новыми клиентами/нулевой базой? Fallback, support, отсутствие бесплатного бесконечного эффекта, фильтры и проверка.
-- Что если перенести на 30 млн клиентов? Batch processing, сегментные агрегаты, глобальная оптимизация, precomputed dashboard; отдельно измеренные и предполагаемые показатели.
-- Можно ли гарантировать будущий прирост? Нет: прогноз и offline оценка, проверить A/B и drift, учесть каннибализацию и условия выплаты.
-
-## 16. Стартовые поручения агентам (копировать в отдельные сессии)
-
-**Backend:** «Прочитай agent.md. Ты BE, реализуй BE-01..07 по порядку. Сначала осмотри repo и raw files, проверь правила, создай контракты и fixture для параллельной работы. Не жди ML: optimizer и validator тестируй на fixture. Приоритет — валидный CSV/CLI. Не меняй зоны других участников. Отчитайся об изменениях, тестах и блокерах.»
-
-**ML1:** «Прочитай agent.md. Ты ML1. Реализуй признаки as-of 2024, сравни rule-based/bank_segment/KMeans, выбери и обоснуй сегментацию, создай mapping и profiles по контракту. Не используй future leakage. Передай ML2 и аналитику результаты, фактические метрики и limitations.»
-
-**ML2:** «Прочитай agent.md. Ты ML2. Проверь рандомизированные назначения, построение нулевых наблюдений и support. Реализуй M0/M1, candidates, temporal backtest, затем M2 при времени. Используй одну mu0 для всех ставок, отделяй ожидаемые выплаты от расчетного бюджета. Не редактируй backend optimizer. Передай кандидатов и доказательства по контракту.»
-
-**Аналитик:** «Прочитай agent.md. Ты AN. Начни с fixture и EDA, реализуй Streamlit/Plotly и фильтры на snapshot. Собери 3–5 интерпретируемых выводов, проверь суммы и реальный CSV, передай капитану графики и 2-минутный demo. Не придумывай цифры.»
-
-**Капитан:** «Прочитай agent.md. Ты CAP. Сначала разреши конфликт условий и подтверди правила/формат/score, затем веди gates, матрицу 22 балла, журнал сдач и подготовку защиты. Фиксируй только реальные результаты и ограничения. Согласуй freeze до 17:15 и презентацию до 17:45.»
+Активный профиль: segment_quarter.
 
 ---
 
-Первое действие команды: подтвердить правила → зафиксировать contracts → создать fixture → запуск параллельной реализации. Не начинать с украшения интерфейса или настройки сложной инфраструктуры.
+## 0. Обязательные инструкции для AI-агентов
+
+Перед началом любой задачи:
+
+1. Прочитать AGENTS.md.
+2. Прочитать CONTRACTS.md.
+3. Прочитать CLAUDE.md, если существует.
+4. Изучить текущую структуру репозитория.
+5. Проверить существующую реализацию.
+6. Определить свою зону ответственности.
+7. Проверить зависимости от других участников.
+8. Сформировать конкретный план реализации.
+
+Не пересоздавать работающий проект.
+
+Не реализовывать повторно уже готовые компоненты.
+
+Не изменять чужие модули без согласования.
+
+Не заменять согласованные контракты собственными схемами.
+
+Если необходимый входной артефакт отсутствует, использовать небольшую тестовую фикстуру, соответствующую CONTRACTS.md.
+
+Mock-данные должны быть явно маркированы.
+
+Не выдавать демонстрационные результаты за реальные.
+
+После завершения задачи сообщать:
+
+```text
+Owner:
+Task:
+Status: DONE / IN_PROGRESS / BLOCKED
+Changed files:
+Artifacts:
+Tests:
+Actual metrics:
+Known limitations:
+Next step:
+```
+
+Язык общения и документации — русский.
+
+Имена функций, модулей, колонок, переменных и коммитов — английский.
+
+---
+
+## 1. Источники истины
+
+### 1.1. Бизнес-требования
+
+Основной источник:
+
+```text
+Кейс хакатон.docx
+```
+
+Дополнительные официальные источники:
+
+```text
+offer_rules.json
+categories.csv
+submission_template.csv
+check_submission.py
+```
+
+Презентационные материалы не используются как альтернативный источник правил назначения.
+
+При противоречии официальных материалов необходимо запросить разъяснение организаторов.
+
+### 1.2. Технические интерфейсы
+
+Единственный источник истины:
+
+```text
+CONTRACTS.md
+```
+
+AGENTS.md не определяет альтернативные:
+
+- Названия файлов.
+- Типы идентификаторов.
+- Названия колонок.
+- Гранулярность артефактов.
+- Схемы таблиц.
+- Единицы измерения.
+- Сигнатуры функций.
+
+При противоречии технических документов используется CONTRACTS.md.
+
+Любое изменение контракта согласовывается владельцами соответствующих компонентов.
+
+### 1.3. Иерархия документации
+
+```text
+Official Case and Rules
+          ↓
+CONTRACTS.md
+          ↓
+AGENTS.md
+          ↓
+CLAUDE.md
+          ↓
+TASKS.md
+```
+
+AGENTS.md описывает архитектуру и алгоритмы.
+
+CONTRACTS.md описывает обязательные интерфейсы.
+
+TASKS.md содержит актуальный прогресс команды.
+
+---
+
+## 2. Постановка задачи
+
+Банк предоставляет исторические транзакции клиентов и историю случайных назначений кешбэка.
+
+Необходимо:
+
+1. Исследовать естественное покупательское поведение.
+2. Сформировать группы похожих клиентов.
+3. Оценить реакцию клиентов на разные ставки кешбэка.
+4. Спрогнозировать расходы на октябрь — декабрь 2025 года.
+5. Определить экономически оправданные предложения.
+6. Распределить общий бюджет между сегментами.
+7. Сформировать валидный submission.
+8. Представить результат в интерактивном дашборде.
+
+Главная задача — не предсказать популярность покупок, а определить, где назначение кешбэка может изменить покупательское поведение и создать дополнительную экономическую ценность.
+
+---
+
+## 3. Обязательные правила кейса
+
+| Параметр | Значение |
+|---|---|
+| Естественная история | 2024-01 — 2024-12 |
+| История кампаний | 2025-01 — 2025-09 |
+| Прогнозируемый период | 2025-10 — 2025-12 |
+| Единица решения | Сегмент |
+| Максимум категорий | 3 |
+| Допустимые ставки | 1, 2, 3, 5, 7, 10% |
+| Ограничение категории | eligible = 1 |
+| Максимальная ставка | r_max_pct |
+| Бюджет | 0.25% базового квартального оборота |
+| Назначение | Одно фиксированное предложение на квартал |
+| Формат сдачи | user_id;category_id;rate_pct |
+
+Каждый клиент принадлежит ровно одному сегменту.
+
+Все клиенты одного сегмента получают одинаковые категории и ставки.
+
+Назначения не меняются внутри квартала.
+
+Сегмент может не получить ни одного предложения.
+
+Нулевая ставка является внутренним контрольным сценарием модели и не включается в submission.
+
+Будущие транзакции недоступны и запрещены для использования.
+
+Полная официальная формула рейтинга не раскрыта в имеющихся материалах.
+
+Не предполагать дополнительные требования, отсутствующие в официальных документах.
+
+---
+
+## 4. Продуктовая концепция
+
+### 4.1. Проблема
+
+Стратегия кешбэка, основанная исключительно на популярных категориях, может приводить к выплатам за покупки, которые клиент совершил бы и без стимулирования.
+
+Это увеличивает расходы банка без соответствующего роста оборота.
+
+### 4.2. Решение
+
+Cashback Intelligence — система поддержки принятия решений по назначению кешбэка.
+
+Система объединяет:
+
+- Поведенческую сегментацию.
+- Прогноз естественных расходов.
+- Оценку причинного эффекта кешбэка.
+- Индивидуальные прогнозы.
+- Сегментную агрегацию.
+- Экономическую оценку.
+- Глобальную оптимизацию бюджета.
+- Интерактивный аналитический интерфейс.
+
+### 4.3. Целевой пользователь
+
+Внутренний банковский специалист:
+
+- CRM-аналитик.
+- Менеджер программы лояльности.
+- Product Manager кешбэка.
+- Аналитик маркетинговых кампаний.
+
+### 4.4. Ценность для банка
+
+- Более рациональное распределение бюджета.
+- Выбор потенциально эффективных категорий.
+- Снижение выплат за органические покупки.
+- Прозрачная оценка ожидаемой экономики.
+- Воспроизводимость решений.
+- Возможность моделирования альтернативных сценариев.
+
+### 4.5. Ценность для клиента
+
+- Более релевантные категории.
+- Возможность получить кешбэк за востребованные покупки.
+- Условия, учитывающие покупательское поведение.
+
+Не заявлять доказанное улучшение клиентской удовлетворённости без соответствующих данных.
+
+---
+
+## 5. Архитектура системы
+
+Архитектурный подход:
+
+```text
+Batch-first modular monolith
++
+Offline ML Pipeline
++
+Global Decision Engine
++
+Interactive Dashboard
+```
+
+Не использовать микросервисы без необходимости.
+
+Не выполнять тяжёлое ML-обучение при открытии дашборда.
+
+Все основные расчёты выполняются заранее.
+
+### 5.1. Общая архитектура
+
+```mermaid
+flowchart TD
+    A[Official Raw Data] --> B[Data Validation]
+    B --> C[Transaction Cleaning]
+    C --> D[Historical Panel]
+    B --> E[Validator Budget Ledger]
+
+    D --> F[Feature Engineering]
+    F --> G[Behavioral Segmentation]
+
+    D --> H[Organic Spend Forecast]
+    D --> I[Causal Uplift Modeling]
+    G --> I
+
+    H --> J[User Counterfactual Predictions]
+    I --> J
+
+    J --> K[Monthly Segment Aggregation]
+    K --> L[Quarterly Segment Aggregation]
+
+    L --> M[Economic Scoring]
+    E --> M
+    G --> M
+
+    M --> N[Global MILP Optimizer]
+    N --> O[Segment Recommendations]
+
+    O --> P[Client Assignments]
+    J --> P
+    E --> P
+
+    P --> Q[Independent Validation]
+    Q --> R[Submission CSV]
+    Q --> S[Interactive Dashboard]
+    Q --> T[Business Reports]
+```
+
+### 5.2. Принципы архитектуры
+
+1. Separation of Concerns.
+2. Data Contracts.
+3. Reproducibility.
+4. Temporal Consistency.
+5. Independent Validation.
+6. Modular Model Selection.
+7. Batch Processing.
+8. Explainable Decisions.
+9. Scalability.
+10. Minimal Infrastructure.
+
+### 5.3. Главная архитектурная граница
+
+ML2 отвечает за прогнозы расходов и treatment effect.
+
+BE отвечает за экономическую оценку и оптимизацию.
+
+Модели ML не должны зависеть от конкретного бюджета.
+
+Оптимизатор не должен зависеть от внутренней реализации ML-модели.
+
+Дашборд не должен повторно реализовывать экономическую модель.
+
+---
+
+## 6. Технологический стек
+
+### 6.1. Основной стек
+
+| Компонент | Технология |
+|---|---|
+| Язык | Python |
+| Табличные данные | Pandas |
+| Быстрая обработка | Polars |
+| SQL-аналитика | DuckDB, опционально |
+| Численные вычисления | NumPy |
+| Сегментация | Scikit-learn |
+| ML | CatBoost |
+| Статистика | SciPy |
+| Оптимизация | SciPy MILP / HiGHS |
+| Хранение | Parquet / PyArrow |
+| Дашборд | Streamlit |
+| Графики | Plotly |
+| Тестирование | Pytest / Unittest |
+| Контроль версий | Git / GitHub |
+
+Существующий ML1 использует Pandas. Не переписывать его на Polars без измеримой необходимости.
+
+Версия Python согласовывается командой и фиксируется после проверки текущего окружения. Предпочтительно сохранить совместимость с существующим Dockerfile и зависимостями.
+
+### 6.2. Дополнительные инструменты
+
+При необходимости:
+
+```text
+EconML
+Statsmodels
+SHAP
+MLflow
+FastAPI
+Docker
+Ruff
+```
+
+Дополнительные зависимости вводятся только при наличии практической пользы.
+
+### 6.3. Не требуется для MVP
+
+```text
+Kubernetes
+Kafka
+Redis
+Spark deployment
+Airflow deployment
+Microservices
+Separate frontend application
+Separate transactional database
+```
+
+Промышленное масштабирование описывается архитектурно, а не реализуется полностью во время хакатона.
+
+---
+
+## 7. Структура репозитория
+
+Используется существующая плоская структура src/, совместимая с CONTRACTS.md и реализацией ML1.
+
+```text
+TBank/
+├── AGENTS.md
+├── CONTRACTS.md
+├── CLAUDE.md
+├── TASKS.md
+├── README.md
+├── requirements.txt
+├── pyproject.toml
+├── Makefile
+├── Dockerfile
+├── .gitignore
+├── .github/
+│   └── workflows/
+├── configs/
+├── docs/
+├── hackathon_cashback/
+├── data/
+│   └── processed/
+├── src/
+│   ├── config.py
+│   ├── schemas.py
+│   ├── preprocessing.py
+│   ├── features.py
+│   ├── segmentation.py
+│   ├── baseline.py
+│   ├── forecast.py
+│   ├── uplift.py
+│   ├── evaluation.py
+│   ├── economics.py
+│   ├── optimizer.py
+│   ├── validation.py
+│   └── pipeline.py
+├── dashboard/
+├── notebooks/
+├── scripts/
+├── tests/
+├── artifacts/
+├── presentation/
+└── submission.csv
+```
+
+Полные схемы артефактов находятся исключительно в CONTRACTS.md.
+
+Не переносить существующие модули в src/cashback/ без согласованной миграции.
+
+Не создавать параллельную архитектуру с альтернативными именами модулей.
+
+Не удалять существующие директории с аналитикой и данными без проверки.
+
+Существующий учебный train.py не является финальной ML-моделью данного кейса.
+
+---
+
+## 8. Обмен между компонентами
+
+### 8.1. ML1 → ML2
+
+ML1 передаёт:
+
+```text
+panel.parquet
+organic_spend.parquet
+user_features.parquet
+segments.parquet
+segment_profiles.parquet
+segment_category_profiles.parquet
+```
+
+### 8.2. ML2 → BE
+
+ML2 передаёт:
+
+```text
+user_predictions.parquet
+monthly_predictions.parquet
+predictions.parquet
+model_metrics.json
+backtest_results.parquet
+```
+
+Основной интерфейс оптимизатора — predictions.parquet.
+
+Индивидуальные прогнозы используются для клиентской детализации и независимого анализа.
+
+### 8.3. BE → Dashboard
+
+BE передаёт:
+
+```text
+candidates.parquet
+recommendations.parquet
+selected_offers.parquet
+budget_summary.json
+validation_report.json
+submission.csv
+manifest.json
+```
+
+### 8.4. Analyst → PM
+
+Аналитик передаёт:
+
+```text
+EDA reports
+Business findings
+Economic validation
+Model comparison charts
+Dashboard screenshots
+```
+
+Все имена колонок, типы и правила передачи определяются CONTRACTS.md.
+
+---
+
+## 9. Ответственность команды
+
+Команда состоит из пяти участников.
+
+### 9.1. ML1 — Data Engineering & Segmentation
+
+Ответственность:
+
+- Очистка транзакций.
+- Построение исторической панели.
+- Подготовка валидаторной бюджетной базы.
+- Feature Engineering.
+- Сегментация.
+- Интерпретация сегментов.
+- Проверка стабильности.
+- Передача артефактов ML2.
+
+Зона кода:
+
+```text
+src/preprocessing.py
+src/features.py
+src/segmentation.py
+```
+
+### 9.2. ML2 — Causal ML & Forecasting
+
+Ответственность:
+
+- Прогноз естественных расходов.
+- Statistical Uplift.
+- CatBoost S-Learner.
+- Оценка исторической поддержки.
+- Индивидуальные контрфактические прогнозы.
+- Агрегация до сегментов.
+- Temporal Backtesting.
+- Сравнение моделей.
+- Оценка неопределённости.
+- Передача прогнозов BE.
+
+Зона кода:
+
+```text
+src/baseline.py
+src/uplift.py
+src/forecast.py
+src/evaluation.py
+scripts/run_training.py
+```
+
+### 9.3. BE — Backend & Decision Engine
+
+Ответственность:
+
+- Общая конфигурация.
+- Проверка схем.
+- Экономические расчёты.
+- Глобальная оптимизация.
+- Генерация клиентских назначений.
+- Валидация.
+- Формирование submission.
+- Общий pipeline.
+- Воспроизводимый запуск.
+- Интерфейс сценарного оптимизатора.
+
+Зона кода:
+
+```text
+src/config.py
+src/schemas.py
+src/economics.py
+src/optimizer.py
+src/validation.py
+src/pipeline.py
+configs/
+```
+
+### 9.4. Analyst — Analytics & Dashboard
+
+Ответственность:
+
+- Исследовательский анализ данных.
+- Анализ качества транзакций.
+- Анализ исторических кампаний.
+- Независимый расчёт бюджета.
+- Проверка экономических формул.
+- Бизнес-интерпретация сегментов.
+- Проверка результатов ML.
+- Аналитические графики.
+- Подготовка дашборда после согласования передачи ответственности.
+
+Зона кода:
+
+```text
+notebooks/
+analyst/
+dashboard/
+artifacts/analytics/
+```
+
+### 9.5. PM — Product Manager
+
+Ответственность:
+
+- Согласование требований.
+- Координация участников.
+- Управление приоритетами.
+- Контроль контрактов.
+- Контроль критериев жюри.
+- Продуктовая концепция.
+- UX/UI.
+- Взаимодействие с организаторами.
+- Презентация.
+- Сценарий демонстрации.
+- Организация защиты.
+
+Зона документов:
+
+```text
+AGENTS.md
+CONTRACTS.md
+CLAUDE.md
+TASKS.md
+presentation/
+```
+
+Назначение конкретных участников и передача дашборда аналитику фиксируются в TASKS.md.
+
+До подтверждения передачи дашборд остаётся совместной задачей BE, аналитика и PM с одним назначенным владельцем реализации.
+
+---
+
+## 10. ML1 — Подготовка данных
+
+### 10.1. Аудит исходных данных
+
+Проверить:
+
+- Схемы.
+- Типы.
+- Пропуски.
+- Дубликаты.
+- Ошибочные транзакции.
+- Возвраты.
+- Неизвестные идентификаторы.
+- Периоды.
+- Допустимость исторических ставок.
+- Полноту журнала назначений.
+- Аномальные покупки.
+
+Все решения по очистке документируются.
+
+### 10.2. Очистка
+
+Модельные расходы формируются из успешных положительных операций.
+
+Возвраты сохраняются отдельно.
+
+Дубликаты обрабатываются по документированному правилу.
+
+Крупные транзакции нельзя удалять только потому, что они отличаются от среднего.
+
+При необходимости провести sensitivity-анализ с winsorization или robust-преобразованиями.
+
+### 10.3. Историческая панель
+
+Построить полную сетку:
+
+```text
+client × month × category
+```
+
+Включать:
+
+- Клиентов без покупок.
+- Месяцы без покупок.
+- Категории без покупок.
+- Назначения без последующей покупки.
+- Контрольные наблюдения.
+
+История ограничивается сентябрём 2025 года.
+
+### 10.4. Feature Engineering
+
+Рекомендуемые признаки:
+
+- Исторический оборот.
+- Средний чек.
+- Частота покупок.
+- Активные месяцы.
+- Активные категории.
+- Сезонность.
+- Recency.
+- Category Share.
+- Category Entropy.
+- Online Share.
+- Refund Share.
+- Lag Features.
+- Rolling Features.
+- Previous Treatment.
+- Historical Treatment Count.
+
+Все признаки рассчитываются относительно даты отсечения.
+
+Не использовать текущие outcomes в качестве признаков текущего месяца.
+
+### 10.5. Бюджетный реестр
+
+Отдельный реестр должен строго соответствовать официальному валидатору.
+
+Не применять модельную очистку к официальной номинальной базе.
+
+Не смешивать cleaned organic spend и validator organic spend.
+
+### 10.6. Сегментация
+
+Обязательные альтернативы:
+
+1. Исходная банковская сегментация.
+2. Интерпретируемые поведенческие правила.
+3. K-Means.
+
+Дополнительные альтернативы:
+
+- Gaussian Mixture Model.
+- Hierarchical Clustering.
+
+Сегментация строится преимущественно на естественном поведении 2024 года.
+
+Для признаков с неизвестной датой формирования необходимо учитывать риск утечки.
+
+### 10.7. Предобработка признаков сегментации
+
+Использовать при необходимости:
+
+```text
+log1p
+StandardScaler
+RobustScaler
+Clipping
+Category mix transformation
+```
+
+Не позволять одному денежному признаку доминировать над всеми остальными.
+
+### 10.8. Оценка сегментации
+
+Метрики:
+
+- Silhouette Score.
+- Davies-Bouldin Score.
+- Calinski-Harabasz Score.
+- Adjusted Rand Index.
+- Размеры сегментов.
+- Устойчивость по random seeds.
+- Устойчивость во времени.
+- Историческая поддержка ставок.
+- Экономическая эффективность стратегии на backtest.
+
+Не выбирать сегментацию исключительно по геометрической метрике.
+
+Не использовать финальный test для многократного подбора количества кластеров.
+
+### 10.9. Cold Start
+
+Клиенты без достаточной истории не исключаются.
+
+Допускается отдельный сегмент Cold Start.
+
+ML2 должен предоставить для них документированный fallback-прогноз.
+
+### 10.10. Текущее состояние
+
+PR #2 реализует базовый preprocessing, исторические признаки и поведенческую сегментацию.
+
+Использовать существующий код как основу.
+
+Следующие улучшения:
+
+- Сохранение обученных преобразований и модели кластеризации.
+- Подключение централизованной конфигурации.
+- Расширение интеграционных тестов.
+- Сравнение сегментаций по экономическому backtest.
+- Улучшение интерпретации сегментов.
+
+Не блокировать ML2 ожиданием этих улучшений.
+
+---
+
+## 11. ML2 — Causal ML & Forecasting
+
+### 11.1. Основная задача
+
+Для клиента u, категории c, месяца t и ставки r необходимо оценить потенциальный оборот:
+
+```text
+mu0(u,t,c) — ожидаемый оборот без кешбэка
+
+mur(u,t,c,r) — ожидаемый оборот при назначении ставки r
+```
+
+Причинный эффект:
+
+```text
+tau(u,t,c,r) = mur(u,t,c,r) - mu0(u,t,c)
+```
+
+Наблюдаем только фактический outcome при исторически назначенной ставке.
+
+Контрфактический outcome напрямую не наблюдается.
+
+Исторические случайные назначения позволяют оценивать причинную реакцию при выполнении необходимых статистических предпосылок.
+
+### 11.2. Treatment
+
+Treatment определяется по историческому журналу назначений.
+
+```text
+rate_pct = 0 — контрольный сценарий
+
+rate_pct > 0 — назначенная ставка
+```
+
+Не использовать факт получения кешбэка в качестве определения treatment.
+
+Покупка после назначения не означает, что назначение стало причиной покупки.
+
+### 11.3. Target
+
+Основной target:
+
+```text
+spend_rub
+```
+
+Успешные положительные покупки клиента за месяц в категории.
+
+Дополнительный анализ:
+
+```text
+net_spend_rub
+cashback_rub
+n_transactions
+```
+
+Дополнительные outcomes используются для проверки и sensitivity analysis.
+
+### 11.4. Обязательная проверка эксперимента
+
+До построения сложной модели проверить:
+
+- Распределение ставок.
+- Распределение назначений по категориям.
+- Размер контрольных групп.
+- Overlap.
+- Баланс предэкспериментальных признаков.
+- Историческую поддержку каждой ставки.
+- Одновременные назначения в нескольких категориях.
+- Отличия назначенной ставки от фактической выплаты.
+- Возможное влияние предыдущих кампаний.
+
+Не считать все назначения независимыми наблюдениями, поскольку клиенты могут участвовать в нескольких месяцах и категориях.
+
+### 11.5. M0 — Seasonal Naive
+
+Приоритет P0.
+
+Простейшая модель естественных расходов.
+
+Использовать:
+
+- Оборот аналогичного месяца 2024 года.
+- Среднемесячный оборот 2024 года.
+- Недавний доступный тренд расходов.
+- Сезонность категории.
+
+Один из допустимых вариантов:
+
+```text
+baseline = historical_seasonal_spend × trend_factor
+```
+
+Trend Factor рассчитывается только по доступной истории.
+
+Исторические расходы 2025 года могут содержать эффект кампаний, поэтому их нельзя автоматически считать органическим оборотом.
+
+### 11.6. M1 — Statistical Uplift
+
+Приоритет P0.
+
+Обязательная основная статистическая модель.
+
+Начальная оценка:
+
+```text
+uplift =
+    mean(spend | treatment)
+    -
+    mean(spend | control)
+```
+
+Сравнение проводится в сопоставимых группах.
+
+Необходимо учитывать:
+
+- Категорию.
+- Ставку.
+- Сегмент.
+- Календарный месяц.
+- Предэкспериментальные расходы.
+- Механизм назначения.
+
+Для снижения дисперсии рекомендуется CUPED или residualization.
+
+Пример CUPED:
+
+```text
+Y_adjusted = Y - theta × (X - mean(X))
+```
+
+Где:
+
+- Y — наблюдаемый outcome.
+- X — предэкспериментальный показатель расходов.
+- theta — коэффициент, оцениваемый на обучающей выборке.
+
+Нельзя подбирать коэффициент CUPED с использованием финального теста.
+
+### 11.7. Hierarchical Shrinkage
+
+Отдельные комбинации сегмента, категории и ставки могут содержать недостаточно исторических наблюдений.
+
+Рекомендуется Partial Pooling.
+
+Пример:
+
+```text
+tau_final =
+    weight × tau_local
+    +
+    (1 - weight) × tau_parent
+```
+
+```text
+weight = n_effective / (n_effective + alpha)
+```
+
+alpha выбирается на валидации.
+
+Возможная иерархия fallback:
+
+```text
+segment × category × rate
+            ↓
+category × rate
+            ↓
+category
+            ↓
+global
+```
+
+Использование уровней, объединяющих разные ставки, требует явного предположения о dose-response.
+
+При отсутствии поддержки нельзя выдумывать эффект конкретной ставки.
+
+Не предполагается обязательный положительный или монотонный uplift.
+
+### 11.8. M2 — CatBoost S-Learner
+
+Приоритет P1 после рабочего статистического baseline.
+
+Модель:
+
+```text
+CatBoostRegressor
+```
+
+Target:
+
+```text
+spend_rub
+```
+
+Признаки:
+
+- Исторические расходы клиента.
+- Категория.
+- Сегмент при необходимости.
+- Месяц.
+- Сезонность.
+- Исторические лаги.
+- Частота покупок.
+- История назначений.
+- rate_pct как treatment.
+
+Контрфактический прогноз:
+
+```python
+features_control = features.copy()
+features_control["rate_pct"] = 0
+
+features_treatment = features.copy()
+features_treatment["rate_pct"] = rate_pct
+
+mu0 = model.predict(features_control)
+mur = model.predict(features_treatment)
+
+uplift = mur - mu0
+```
+
+Остальные допустимые признаки остаются одинаковыми.
+
+Не использовать user_id как предиктор.
+
+Не считать S-Learner автоматически причинно корректным только потому, что в модели присутствует treatment.
+
+Проверять:
+
+- Overlap.
+- Treatment calibration.
+- Стабильность эффекта.
+- Чувствительность к ставке.
+- Качество на отложенных экспериментальных группах.
+
+Хорошая точность прогноза расходов не гарантирует хорошую точность uplift.
+
+### 11.9. M3 — Doubly Robust
+
+Приоритет P2.
+
+Реализовывать только после готовности MVP.
+
+Возможные методы:
+
+- Multi-treatment DR-Learner.
+- Generalized Propensity Score.
+- Cross-fitting.
+- Doubly Robust Policy Evaluation.
+
+Для дискретной ставки r может использоваться псевдоисход:
+
+```text
+phi_r =
+    mu_r(X)
+    +
+    I(T = r) / e_r(X)
+    ×
+    (Y - mu_r(X))
+```
+
+Где e_r(X) — вероятность назначения ставки r.
+
+Контраст эффекта:
+
+```text
+phi_r - phi_0
+```
+
+Не использовать DR без проверки поддержки ставок.
+
+Не выдумывать вероятности назначения.
+
+Cross-fitting выполняется с учётом клиентской структуры и временной доступности данных.
+
+### 11.10. M4 — Two-stage Spend Model
+
+Приоритет P2.
+
+Дополнительный вариант для расходов с большим количеством нулей:
+
+```text
+E[spend] =
+    P(spend > 0)
+    ×
+    E[spend | spend > 0]
+```
+
+Использовать только если временная валидация подтверждает преимущество.
+
+### 11.11. Ensemble
+
+При наличии улучшения на валидации допускается:
+
+```text
+final_prediction =
+    w × statistical_prediction
+    +
+    (1 - w) × catboost_prediction
+```
+
+Вес выбирается на validation, а не на final test.
+
+Не добавлять ensemble исключительно ради сложности.
+
+---
+
+## 12. Прогнозирование будущего квартала
+
+### 12.1. Горизонт
+
+```text
+2025-10
+2025-11
+2025-12
+```
+
+Дата отсечения:
+
+```text
+2025-10-01
+```
+
+### 12.2. Multi-horizon Forecasting
+
+Для всех трёх месяцев прогноз должен использовать только сведения, доступные на дату отсечения.
+
+Допустимые подходы:
+
+- Fixed-origin features.
+- Direct multi-horizon forecasting.
+- Recursive forecasting с собственными прогнозами.
+
+Запрещено использовать реальные расходы октября для построения ноябрьских прогнозов.
+
+Запрещено использовать реальные расходы ноября для построения декабрьских прогнозов.
+
+При рекурсивном подходе зависимость будущих признаков от предыдущих назначений должна быть явно описана.
+
+### 12.3. Индивидуальные прогнозы
+
+Основной уровень вычисления:
+
+```text
+user × month × category × rate
+```
+
+Индивидуальные прогнозы позволяют учитывать неоднородность покупательского поведения.
+
+Модель может использовать сегментные эффекты, partial pooling или индивидуальные признаки.
+
+Необходимо получить согласованный прогноз для каждой допустимой ставки.
+
+### 12.4. Агрегация
+
+Последовательность:
+
+```text
+User Predictions
+      ↓
+Monthly Segment Predictions
+      ↓
+Quarterly Segment Predictions
+```
+
+Суммировать денежные прогнозы.
+
+Не усреднять клиентские прогнозы вместо суммирования.
+
+Не суммировать повторяющиеся counts исторической поддержки.
+
+Не суммировать стандартные ошибки без учёта зависимости.
+
+### 12.5. Ограничения модели
+
+Исторические назначения являются месячными, а финальная стратегия действует три месяца.
+
+MVP предполагает, что оценённые месячные эффекты можно использовать для построения квартального прогноза при соответствующей сезонной корректировке.
+
+Необходимо явно задокументировать:
+
+- Возможный carryover effect.
+- Перетекание покупок между категориями.
+- Взаимодействие нескольких назначений.
+- Изменение реакции при длительной кампании.
+- Неопределённость экстраполяции.
+
+Не объявлять квартальный причинный эффект экспериментально доказанным, если наблюдались только месячные назначения.
+
+---
+
+## 13. Валидация ML
+
+### 13.1. Temporal Split
+
+Основной протокол:
+
+```text
+2024-01 — 2024-12:
+    естественная история и признаки
+
+2025-01 — 2025-06:
+    обучение
+
+2025-07:
+    валидация
+
+2025-08 — 2025-09:
+    финальный отложенный тест
+
+2025-10 — 2025-12:
+    прогноз
+```
+
+Данные 2024 года также могут использоваться для обучения естественного baseline, если признаки рассчитаны корректно относительно целевого месяца.
+
+### 13.2. Final Fit
+
+После выбора модели допускается переобучение на всей допустимой истории до октября 2025 года.
+
+Результаты финального теста не пересчитываются на модели, обученной на этом тесте, как будто это независимая проверка.
+
+### 13.3. Метрики прогнозирования
+
+Обязательные при наличии корректного backtest:
+
+```text
+MAE
+RMSE
+WAPE
+```
+
+Дополнительные:
+
+```text
+Bias
+Category-level MAE
+Segment-level MAE
+Calibration
+```
+
+Для WAPE при нулевом суммарном фактическом обороте возвращается неопределённое значение.
+
+### 13.4. Метрики uplift
+
+Использовать:
+
+- Сравнение наблюдаемого и прогнозируемого контраста экспериментальных групп.
+- Калибровку эффекта по категориям.
+- Калибровку эффекта по ставкам.
+- Калибровку эффекта по сегментам.
+- Проверку достаточности overlap.
+- Доверительные интервалы групповых эффектов.
+
+Индивидуальный истинный treatment effect не наблюдается напрямую.
+
+Нельзя считать обычный MAE расходов полноценной метрикой причинного эффекта.
+
+### 13.5. Policy Evaluation
+
+При достаточной информации о механизме назначений рассмотреть:
+
+```text
+IPS
+SNIPS
+Doubly Robust Evaluation
+```
+
+Сравнивать политики на одном и том же отложенном периоде.
+
+Оценка отдельных назначений не равнозначна надёжной оценке всей комбинации из нескольких категорий.
+
+При отсутствии достаточной совместной поддержки необходимо явно ограничить выводы.
+
+### 13.6. Оценка неопределённости
+
+Рекомендуемый подход:
+
+```text
+Cluster bootstrap по клиентам
+```
+
+Повторная выборка должна учитывать зависимость наблюдений одного клиента.
+
+Для квартальных эффектов оценивать неопределённость агрегированного результата.
+
+Не заменять неизвестные доверительные интервалы нулями.
+
+### 13.7. Сравнение моделей
+
+Обязательная последовательность:
+
+```text
+No Cashback
+Seasonal Naive
+Popularity Policy
+Statistical Uplift
+CatBoost S-Learner
+```
+
+No Cashback — контрольная политика.
+
+Seasonal Naive — baseline прогнозирования.
+
+Popularity Policy — baseline назначения.
+
+Statistical Uplift и CatBoost — модели оценки реакции.
+
+Не смешивать стратегии назначения и модели прогнозирования при расчёте метрик.
+
+Дополнительные сложные модели добавляются только при подтверждённом преимуществе.
+
+---
+
+## 14. Экономическая модель
+
+### 14.1. Обозначения
+
+```text
+u — клиент
+g — сегмент
+c — категория
+t — месяц
+r — ставка кешбэка в процентах
+p — r / 100
+m_c — доход банка на рубль оборота
+B_uc — среднемесячная валидаторная база
+mu0 — прогноз оборота без кешбэка
+mur — прогноз оборота с кешбэком
+```
+
+Имена соответствующих полей данных определены CONTRACTS.md.
+
+### 14.2. Бюджетная база
+
+Для клиента и категории:
+
+```text
+B_uc = positive_raw_spend_2024 / 12
+```
+
+Использовать строгое определение положительных операций официального валидатора.
+
+Для сегмента:
+
+```text
+B_gc = sum(B_uc for u in segment g)
+```
+
+Глобальный бюджет:
+
+```text
+Budget =
+    0.0025
+    × 3
+    × sum(B_uc for all eligible categories)
+```
+
+Номинальная стоимость предложения:
+
+```text
+NominalCost(g,c,r) =
+    3 × B_gc × r / 100
+```
+
+Бюджет один на всю клиентскую базу.
+
+Не отдельный бюджет на каждый сегмент.
+
+### 14.3. Дополнительный оборот
+
+```text
+Delta = mur - mu0
+```
+
+Delta может быть отрицательным.
+
+### 14.4. Дополнительный доход
+
+```text
+IncrementalRevenue = m_c × Delta
+```
+
+### 14.5. Ожидаемые выплаты
+
+```text
+ExpectedCashback = p × mur
+```
+
+Это модельное приближение.
+
+Его необходимо проверить по историческим cashback_rub и возвратам.
+
+### 14.6. Ожидаемая дополнительная прибыль
+
+```text
+IncrementalProfit =
+    IncrementalRevenue
+    -
+    ExpectedCashback
+```
+
+Расходы на кешбэк рассчитываются со всего прогнозируемого оборота при назначении, а не только с дополнительного оборота.
+
+### 14.7. Break-even Uplift
+
+При положительном базовом обороте и m_c > p:
+
+```text
+RequiredRelativeUplift = p / (m_c - p)
+```
+
+Этот показатель помогает объяснить, какой прирост оборота нужен для окупаемости ставки.
+
+Если m_c <= p, положительная дополнительная прибыль по базовой формуле при неотрицательных расходах невозможна.
+
+Формула применима в рамках принятой упрощённой экономической модели.
+
+### 14.8. Пример
+
+Условные данные:
+
+```text
+Базовый оборот: 1000 ₽
+Оборот с кешбэком: 1800 ₽
+Ставка: 1%
+Доходность: 3%
+```
+
+Расчёт:
+
+```text
+Дополнительный оборот: 800 ₽
+
+Дополнительный доход:
+800 × 0.03 = 24 ₽
+
+Ожидаемый кешбэк:
+1800 × 0.01 = 18 ₽
+
+Дополнительная прибыль:
+24 - 18 = 6 ₽
+```
+
+При одинаковом месячном прогнозе на протяжении квартала дополнительная прибыль составит 18 ₽.
+
+Если среднемесячная валидаторная база равна 1000 ₽, номинальная квартальная стоимость составит 30 ₽.
+
+Номинальная стоимость и ожидаемые выплаты различаются.
+
+### 14.9. Клиентская ценность
+
+Дополнительная экспериментальная целевая функция может учитывать ожидаемый кешбэк как приближение клиентской ценности.
+
+```text
+DecisionValue =
+    IncrementalProfit
+    +
+    lambda × ClientValue
+    -
+    RiskPenalty
+```
+
+В официальном JSON присутствует коэффициент 0.3.
+
+Не считать приведённую формулу официальной функцией рейтинга.
+
+Базовый режим оптимизации максимизирует полную дополнительную прибыль.
+
+Экспериментальный режим проверяется отдельно.
+
+---
+
+## 15. BE — Global Optimization
+
+### 15.1. Candidate Generation
+
+Для каждого сегмента, доступной категории и допустимой положительной ставки:
+
+1. Получить квартальный прогноз.
+2. Проверить поддержку оценки.
+3. Получить бюджетную базу сегмента.
+4. Рассчитать номинальную стоимость.
+5. Рассчитать ожидаемые выплаты.
+6. Рассчитать дополнительный оборот.
+7. Рассчитать дополнительный доход.
+8. Рассчитать дополнительную прибыль.
+9. Рассчитать целевую величину.
+10. Проверить допустимость кандидата.
+
+Недоступные и неподдержанные варианты не передаются в финальный оптимизатор.
+
+### 15.2. Математическая постановка
+
+Бинарная переменная:
+
+```text
+x(g,c,r) ∈ {0,1}
+```
+
+Целевая функция:
+
+```text
+maximize:
+
+sum(V(g,c,r) × x(g,c,r))
+```
+
+Ограничение одной ставки:
+
+```text
+sum_r x(g,c,r) <= 1
+```
+
+Ограничение числа категорий:
+
+```text
+sum_c,r x(g,c,r) <= 3
+```
+
+Глобальный бюджет:
+
+```text
+sum_g,c,r C(g,c,r) × x(g,c,r) <= Budget
+```
+
+Допустимость:
+
+```text
+eligible(c) = true
+
+r <= r_max_pct(c)
+
+r belongs to official rate grid
+```
+
+### 15.3. Основной алгоритм
+
+Использовать:
+
+```text
+scipy.optimize.milp
+```
+
+Solver:
+
+```text
+HiGHS
+```
+
+Учитывать:
+
+- Solver Status.
+- Наличие допустимого решения.
+- Time Limit.
+- Optimality Status.
+- MIP Gap при наличии.
+
+Не утверждать, что решение оптимально, если solver завершился только с допустимым решением.
+
+### 15.4. Greedy Fallback
+
+Обязательный резервный алгоритм.
+
+Возможная стратегия:
+
+```text
+score / nominal_cost
+```
+
+При нулевой стоимости необходимо отдельно обрабатывать положительную целевую величину.
+
+Greedy должен соблюдать все ограничения.
+
+После завершения можно выполнить локальные замены кандидатов для улучшения результата.
+
+Greedy не гарантирует глобальную оптимальность.
+
+### 15.5. Нулевая политика
+
+Не выбирать убыточные предложения только ради заполнения бюджета.
+
+При отсутствии выгодных допустимых кандидатов разрешается пустая политика.
+
+Техническая возможность её сдачи проверяется официальным валидатором.
+
+### 15.6. Клиентские назначения
+
+Выбранные условия сегмента разворачиваются на всех клиентов сегмента.
+
+Индивидуальные прогнозы используются для расчёта детализации экономики.
+
+Не исключать отдельных клиентов для экономии бюджета.
+
+Не назначать разные ставки клиентам одного сегмента.
+
+### 15.7. What-if Optimization
+
+Оптимизатор должен поддерживать независимый повторный запуск на существующих прогнозах.
+
+Сценарии:
+
+- Изменение бюджета.
+- Ограничение количества категорий.
+- Изменение веса клиентской ценности.
+- Исключение категории.
+- Изменение отношения к риску.
+
+Сценарии не должны перезаписывать официальный результат.
+
+---
+
+## 16. BE — Validation & Integration
+
+### 16.1. Независимый валидатор
+
+Проверить:
+
+- Идентификаторы.
+- Допустимость категорий.
+- Допустимость ставок.
+- Максимальные ставки.
+- Уникальность пар.
+- Количество категорий.
+- Сегментную консистентность.
+- Глобальный бюджет.
+- Согласованность прогнозов.
+- Согласованность клиентских назначений.
+- Согласованность сегментной экономики.
+- Формат submission.
+
+### 16.2. Проверка сегментной консистентности
+
+Для каждого сегмента построить набор:
+
+```text
+(category_id, rate_pct)
+```
+
+У всех клиентов сегмента набор должен совпадать.
+
+Клиенты без назначений также участвуют в проверке.
+
+### 16.3. Официальный валидатор
+
+Обязательно выполнить предоставленный check_submission.py.
+
+Не модифицировать его.
+
+Не считать прохождение локальной проверки заменой проверки официальным скриптом.
+
+### 16.4. Общий Pipeline
+
+Последовательность:
+
+```text
+prepare
+segment
+train
+predict
+aggregate
+score
+optimize
+validate
+export
+```
+
+Каждый этап должен иметь независимую точку запуска.
+
+При существовании валидного входного артефакта допускается пропуск повторного тяжёлого этапа.
+
+### 16.5. CLI
+
+Рекомендуемые команды после реализации общей точки входа:
+
+```bash
+python -m src.pipeline --stage prepare
+python -m src.pipeline --stage segment
+python -m src.pipeline --stage train
+python -m src.pipeline --stage optimize
+python -m src.pipeline --stage validate
+python -m src.pipeline --stage all
+```
+
+Точные аргументы реализованного CLI документируются в README.md.
+
+До реализации pipeline использовать действующие команды отдельных модулей.
+
+### 16.6. Makefile
+
+Рекомендуемые команды:
+
+```text
+make install
+make preprocess
+make segment
+make train
+make optimize
+make validate
+make test
+make dashboard
+make all
+```
+
+Makefile является вспомогательным интерфейсом.
+
+Должен существовать альтернативный запуск через Python для Windows.
+
+### 16.7. Snapshot
+
+Все финальные артефакты должны принадлежать одному согласованному запуску.
+
+Не смешивать старые прогнозы с новой сегментацией.
+
+Не публиковать неполный результат как финальный.
+
+При наличии времени реализовать временную директорию для записи и атомарную публикацию проверенного набора артефактов.
+
+---
+
+## 17. Analyst — EDA и независимая аналитика
+
+### 17.1. Data Quality
+
+Исследовать:
+
+- Размеры датасета.
+- Распределение транзакций.
+- Ошибки.
+- Возвраты.
+- Дубликаты.
+- Пропуски.
+- Крупные покупки.
+- Клиентов без истории.
+- Категории без активности.
+
+### 17.2. Customer Analytics
+
+Исследовать:
+
+- Расходы по категориям.
+- Средний чек.
+- Частоту покупок.
+- Активность клиентов.
+- Сезонность.
+- Распределение расходов.
+- Online/Offline поведение.
+- Различия банковских сегментов.
+
+### 17.3. Campaign Analytics
+
+Исследовать:
+
+- Распределение ставок.
+- Категории назначений.
+- Treatment и Control.
+- Баланс групп.
+- Расходы при разных ставках.
+- Фактический кешбэк.
+- Историческую поддержку.
+- Возможные взаимодействия назначений.
+
+Не интерпретировать простую корреляцию как причинный эффект без проверки дизайна эксперимента.
+
+### 17.4. Independent Business Validation
+
+Независимо проверить:
+
+- Бюджетную базу.
+- Глобальный бюджет.
+- Номинальную стоимость.
+- Ожидаемые выплаты.
+- Дополнительный доход.
+- Дополнительную прибыль.
+- ROI.
+- Охват.
+- Согласованность выбранных предложений.
+
+Не копировать расчёты BE без независимой проверки исходной логики.
+
+### 17.5. Business Insights
+
+Подготовить 5–10 наиболее содержательных выводов, подтверждённых данными.
+
+Не добавлять выводы только ради количества.
+
+Для каждого вывода сформировать бизнес-интерпретацию и указать ограничения.
+
+### 17.6. Поддержка ML
+
+Совместно с ML2:
+
+- Проверить временную валидацию.
+- Проверить распределение residuals.
+- Проверить treatment calibration.
+- Проверить статистическую устойчивость.
+- Сравнить политики.
+- Подготовить материалы для защиты.
+
+---
+
+## 18. Интерактивный дашборд
+
+Технологии:
+
+```text
+Streamlit
+Plotly
+Pandas / Polars / DuckDB
+Parquet
+```
+
+Дашборд является обязательной частью продукта.
+
+Предлагаемый владелец реализации — Analyst.
+
+BE предоставляет согласованные артефакты и функции оптимизации.
+
+PM отвечает за UX и сценарий демонстрации.
+
+### 18.1. Overview
+
+Основные показатели:
+
+- Общий бюджет.
+- Использованный номинальный бюджет.
+- Остаток бюджета.
+- Использование бюджета в процентах.
+- Прогноз дополнительного оборота.
+- Прогноз дополнительной прибыли.
+- Ожидаемые выплаты.
+- ROI.
+- Охват клиентов.
+
+Все прогнозы маркируются как прогнозы.
+
+### 18.2. Customer Segments
+
+Отображать:
+
+- Размеры сегментов.
+- Характеристики.
+- Среднемесячные расходы.
+- Средний чек.
+- Частоту покупок.
+- Структуру категорий.
+- Cold Start.
+
+Рекомендуемые графики:
+
+```text
+Segment Distribution
+Category Heatmap
+Spend Distribution
+Segment Comparison
+```
+
+### 18.3. Cashback Strategy
+
+Отображать:
+
+- Сегмент.
+- Выбранные категории.
+- Ставки.
+- Прогнозируемый uplift.
+- Номинальную стоимость.
+- Ожидаемые выплаты.
+- Дополнительную прибыль.
+- Объяснение выбора.
+
+Обязательные фильтры:
+
+```text
+Segment
+Category
+```
+
+### 18.4. Rate-response Curves
+
+Для выбранной категории и сегмента показать:
+
+```text
+rate → predicted spend
+rate → uplift
+rate → expected cashback
+rate → incremental profit
+```
+
+Не сглаживать графики так, чтобы появлялись неподтверждённые эффекты.
+
+Ставки с недостаточной поддержкой маркируются.
+
+### 18.5. What-if Simulator
+
+Приоритет P1.
+
+Позволяет изменять:
+
+- Бюджет.
+- Максимальное количество категорий.
+- Допустимые категории.
+- Вес клиентской ценности.
+- Risk Penalty.
+
+Повторно запускает оптимизатор без переобучения ML.
+
+Результаты сценария отображаются отдельно от официальной стратегии.
+
+### 18.6. Model Quality
+
+Показать:
+
+- Сравнение моделей.
+- Временные границы.
+- Метрики прогнозирования.
+- Калибровку uplift.
+- Поддержку ставок.
+- Ограничения.
+- Backtest Results.
+
+Не выдумывать отсутствующие метрики.
+
+### 18.7. UI Style
+
+Рекомендуемый стиль:
+
+- Минималистичный fintech.
+- Жёлтый акцент.
+- Нейтральные фоновые цвета.
+- Крупные KPI.
+- Понятные подписи.
+- Минимум визуального шума.
+- Согласованная цветовая семантика.
+
+Не выдавать интерфейс за официальный продукт Т-Банка.
+
+### 18.8. Performance
+
+Не читать полный transactions.csv при каждой смене фильтра.
+
+Использовать предварительно агрегированные данные.
+
+Кешировать загрузку таблиц с учётом версии артефактов.
+
+Не кешировать устаревшие результаты после смены run_id.
+
+---
+
+## 19. Объяснимость
+
+Необходимо объяснять выбор категорий и ставок на уровне сегмента.
+
+Основные факторы:
+
+- Естественные расходы.
+- Историческая реакция на ставку.
+- Прогнозируемый дополнительный оборот.
+- Доходность категории.
+- Ожидаемый кешбэк.
+- Номинальная стоимость.
+- Поддержка эффекта.
+- Глобальное бюджетное ограничение.
+
+Пример объяснения:
+
+```text
+Выбрана ставка 2% в категории X, поскольку модель
+оценивает положительный дополнительный оборот,
+а прогнозируемый финансовый результат превосходит
+другие доступные варианты при заданном бюджете.
+```
+
+Объяснение должно основываться на реальных результатах.
+
+SHAP может использоваться для интерпретации модели расходов.
+
+SHAP не является доказательством причинного эффекта.
+
+Не генерировать неподтверждённые персональные объяснения.
+
+---
+
+## 20. Масштабирование
+
+### 20.1. Текущий масштаб
+
+Хакатонный датасет:
+
+```text
+Около 1.5 тыс. клиентов
+Около 3 млн транзакций
+История 21 месяц
+```
+
+Точные размеры определяются фактическим прогоном.
+
+### 20.2. Проблемы промышленного масштаба
+
+При десятках миллионов клиентов необходимо учитывать:
+
+- Объём транзакций.
+- Стоимость feature engineering.
+- Стоимость индивидуального inference.
+- Размер прогнозов по всем ставкам.
+- Хранение контрфактических сценариев.
+- Скорость пересчёта кампаний.
+- Контроль версий.
+
+### 20.3. Целевая промышленная архитектура
+
+```text
+Distributed Transaction Storage
+              ↓
+Distributed Aggregation
+              ↓
+Feature Store
+              ↓
+Segmentation and Model Registry
+              ↓
+Batch Counterfactual Inference
+              ↓
+Segment-level Aggregation
+              ↓
+Global Optimization
+              ↓
+Campaign Export Service
+              ↓
+Analytical Dashboard
+```
+
+Возможные технологии:
+
+```text
+Data Lake
+Apache Spark
+Distributed Parquet
+Feature Store
+MLflow
+Airflow
+Analytical Database
+```
+
+Это проект промышленного развития, а не описание уже реализованной инфраструктуры.
+
+### 20.4. Масштабирование оптимизации
+
+Оптимизация выполняется по сегментам, категориям и ставкам.
+
+Количество переменных определяется количеством сегментов, а не напрямую количеством клиентов.
+
+Это позволяет сохранить относительно компактную задачу оптимизации даже при большой клиентской базе.
+
+Индивидуальный inference и агрегация остаются потенциально ресурсоёмкими этапами.
+
+Для промышленной версии индивидуальные прогнозы могут обрабатываться порциями без хранения всего декартова произведения в памяти.
+
+### 20.5. Производительность
+
+Рекомендуется измерить:
+
+- Время предобработки.
+- Время сегментации.
+- Время обучения.
+- Время inference.
+- Время оптимизации.
+- Пиковое потребление памяти при возможности.
+
+Не утверждать линейную масштабируемость без соответствующих измерений.
+
+---
+
+## 21. Приоритеты разработки
+
+### P0 — обязательно
+
+- Согласованные контракты.
+- Рабочая историческая панель.
+- Валидаторный бюджетный реестр.
+- Сегментация.
+- Statistical Uplift.
+- Прогноз естественных расходов.
+- Индивидуальные прогнозы.
+- Сегментные прогнозы.
+- Экономическая модель.
+- Рабочий оптимизатор.
+- Валидный submission.
+- Базовый дашборд.
+- Временная валидация.
+- Документация запуска.
+- Презентация.
+
+### P1 — усиление решения
+
+- CatBoost S-Learner.
+- CUPED.
+- Hierarchical Shrinkage.
+- Сравнение сегментаций по backtest.
+- Доверительные интервалы.
+- What-if Simulator.
+- Дополнительные тесты.
+- Сохранение моделей.
+- Улучшение объяснимости.
+
+Если CUPED или Shrinkage уже необходимы для устойчивого статистического baseline, они включаются в P0 соответствующего модуля.
+
+### P2 — дополнительные эксперименты
+
+- Doubly Robust.
+- Ensemble.
+- Two-stage Model.
+- Моделирование взаимодействий категорий.
+- Risk-aware Optimization.
+- FastAPI.
+- Расширенное MLflow-логирование.
+- Расширенная автоматизация инфраструктуры.
+
+Запрещено блокировать P0 ради P2.
+
+---
+
+## 22. План параллельной работы
+
+### Этап 1 — Foundation
+
+ML1:
+
+- Проверить артефакты существующего preprocessing.
+- Передать панель и сегменты.
+
+ML2:
+
+- Проверить treatment support.
+- Реализовать Statistical Uplift.
+- Подготовить тестовые прогнозы по контракту.
+
+BE:
+
+- Подготовить конфигурацию.
+- Проверить схемы.
+- Реализовать экономику.
+- Подготовить mock-данные.
+
+Analyst:
+
+- Проверить бюджет.
+- Провести EDA.
+- Начать дашборд при закреплении ответственности.
+
+PM:
+
+- Заморозить контракты.
+- Распределить задачи.
+- Подготовить каркас презентации.
+
+### Этап 2 — First End-to-End
+
+ML1:
+
+- Передать реальные согласованные артефакты.
+
+ML2:
+
+- Передать первые индивидуальные и сегментные прогнозы.
+
+BE:
+
+- Построить candidates.
+- Выполнить оптимизацию.
+- Сформировать submission.
+- Запустить валидатор.
+
+Analyst:
+
+- Проверить экономику.
+- Подключить реальные результаты к дашборду.
+
+PM:
+
+- Проверить закрытие обязательных критериев.
+- Начать подготовку бизнес-истории.
+
+### Этап 3 — Quality Improvement
+
+ML1:
+
+- Улучшить интерпретацию и сравнение сегментаций.
+
+ML2:
+
+- Сравнить Statistical Uplift и CatBoost.
+- Проверить поддержку оценок.
+- Оценить неопределённость.
+
+BE:
+
+- Сравнить MILP и Greedy.
+- Улучшить тесты.
+- Реализовать сценарную оптимизацию.
+
+Analyst:
+
+- Подготовить сравнительные графики.
+- Проверить независимые показатели.
+
+PM:
+
+- Заполнить презентацию фактическими результатами.
+
+### Этап 4 — Release
+
+- Заморозить модель.
+- Выполнить финальный fit.
+- Выполнить полный pipeline.
+- Проверить manifest.
+- Проверить бюджет.
+- Проверить сегментные назначения.
+- Запустить официальный валидатор.
+- Проверить дашборд.
+- Подготовить резервную демонстрацию.
+- Провести репетицию защиты.
+
+Точные сроки этапов определяются официальным расписанием и TASKS.md.
+
+---
+
+## 23. Git Workflow
+
+Использовать упрощённый GitHub Flow.
+
+Основная ветка:
+
+```text
+main
+```
+
+Существующие активные ветки сохраняются.
+
+Рекомендуемые направления:
+
+```text
+ml/segments
+ml/causal
+backend/core
+feature/analytics
+docs/product
+```
+
+Новые ветки создаются по необходимости.
+
+Не переименовывать активную ветку другого участника.
+
+### 23.1. Правила
+
+- Не коммитить незавершённый эксперимент в main.
+- Использовать Pull Requests.
+- Проверять diff перед merge.
+- Не выполнять force push в main.
+- Не удалять чужие изменения.
+- Не включать случайные артефакты в коммиты.
+- Синхронизировать ветки перед интеграцией.
+- Не задерживать полезные небольшие PR.
+
+### 23.2. Conventional Commits
+
+Формат:
+
+```text
+type(scope): description
+```
+
+Допустимые типы:
+
+```text
+feat
+fix
+docs
+test
+refactor
+perf
+chore
+build
+ci
+```
+
+Примеры:
+
+```text
+feat(ml1): build historical transaction panel
+
+feat(ml): implement statistical uplift model
+
+feat(ml): add user-level counterfactual predictions
+
+feat(ml): implement CatBoost S-learner
+
+fix(ml): prevent temporal leakage in forecast features
+
+feat(optimizer): implement global budget constraints
+
+feat(dashboard): add segment and category filters
+
+test(contracts): validate prediction aggregation
+
+docs(contracts): unify data interfaces
+
+perf(data): optimize transaction aggregation
+```
+
+Коммит должен описывать реально выполненное изменение.
+
+### 23.3. Pull Request
+
+Каждый PR содержит:
+
+```text
+What changed
+Why
+Contract compatibility
+Tests performed
+Actual results
+Known limitations
+```
+
+AI-агенты не выполняют автоматический merge без разрешения владельца.
+
+---
+
+## 24. Тестирование
+
+### 24.1. Unit Tests
+
+Покрыть:
+
+- Очистку.
+- Treatment mapping.
+- Бюджетную базу.
+- Временные признаки.
+- Сегментацию.
+- Контрфактические прогнозы.
+- Агрегацию.
+- Экономику.
+- Оптимизацию.
+- Экспорт.
+
+### 24.2. Contract Tests
+
+Использовать CONTRACTS.md как источник обязательных инвариантов.
+
+Проверять схемы на границах компонентов.
+
+Тестовые данные должны включать нестандартные случаи:
+
+- Клиент без истории.
+- Нулевой оборот.
+- Отрицательный uplift.
+- Нулевую стоимость.
+- Недопустимую ставку.
+- Отсутствующий месяц.
+- Дубликат.
+- Неподдержанный кандидат.
+- Пустую политику.
+- Превышенный бюджет.
+
+### 24.3. Integration Tests
+
+Проверить полный процесс от небольшого набора данных до submission и дашборда.
+
+### 24.4. Existing Tests
+
+Сохранять существующие unittest-тесты ML1.
+
+Новые тесты могут использовать pytest.
+
+Не менять тестовый фреймворк существующих модулей только ради единообразия.
+
+### 24.5. CI
+
+При наличии времени настроить GitHub Actions:
+
+```text
+Install dependencies
+Run tests
+Validate lightweight fixtures
+```
+
+Не запускать полный тяжёлый датасет в CI при каждом небольшом изменении.
+
+---
+
+## 25. Reproducibility
+
+Все результаты должны воспроизводиться из:
+
+```text
+Raw Data
+Source Code
+Configuration
+Random Seed
+Dependency Versions
+```
+
+Каждый полноценный запуск содержит manifest.json по CONTRACTS.md.
+
+Не использовать:
+
+- Ручное исправление прогнозов.
+- Ручную корректировку submission.
+- Неописанные преобразования.
+- Скрытые локальные зависимости.
+- Несогласованные версии датасета.
+
+Финальный результат должен быть связан с конкретным git commit.
+
+README.md должен содержать реальные проверенные команды запуска.
+
+---
+
+## 26. Работа с данными и безопасность
+
+Запрещается:
+
+- Публиковать исходные данные без разрешения.
+- Отправлять банковские данные во внешние API без разрешения.
+- Коммитить токены.
+- Коммитить .env.
+- Загружать большие модели в обычный Git без согласования.
+- Передавать целиком большие CSV в контекст AI-агента.
+- Модифицировать официальный датасет.
+- Модифицировать официальный валидатор.
+
+AI-агенты используют локальные инструменты обработки данных.
+
+Перед использованием облачных AI-сервисов команда проверяет правила хакатона и допустимость передачи данных.
+
+В документации и презентации предпочтительно использовать агрегированные показатели.
+
+---
+
+## 27. Критерии жюри
+
+Цель — закрыть все обязательные критерии, предусмотренные DOCX.
+
+### 27.1. Работа с данными и аналитика — 9 баллов
+
+| Критерий | Баллы | Ответственный |
+|---|---:|---|
+| Подготовка и качество данных | 1 | ML1 + Analyst |
+| Исследовательский анализ | 3 | Analyst |
+| Сравнение альтернативных подходов | 2 | ML1 + ML2 |
+| Интерактивный дашборд | 3 | Analyst + BE |
+
+### 27.2. Код и архитектура — 5 баллов
+
+| Критерий | Баллы | Ответственный |
+|---|---:|---|
+| Работоспособность и воспроизводимость | 2 | BE + ML |
+| Масштабируемость | 2 | BE + ML |
+| Организация кода | 1 | Вся команда |
+
+### 27.3. Сегментация и инновационность — 3 балла
+
+| Критерий | Баллы | Ответственный |
+|---|---:|---|
+| Сегментация клиентов | 2 | ML1 |
+| Инновационность решения | 1 | ML2 + BE + PM |
+
+### 27.4. Презентация и защита — 5 баллов
+
+| Критерий | Баллы | Ответственный |
+|---|---:|---|
+| Презентация решения | 3 | PM |
+| Ответы на вопросы | 2 | Вся команда |
+
+Общий максимум:
+
+```text
+22 балла
+```
+
+PM ведёт матрицу критериев:
+
+```text
+Criterion
+Maximum Score
+Owner
+Status
+Evidence
+Remaining Work
+```
+
+Наличие пункта в плане не означает, что критерий уже выполнен.
+
+Для каждого критерия требуется реальное доказательство.
+
+---
+
+## 28. Презентация
+
+Рекомендуемая структура:
+
+### Слайд 1. Cashback Intelligence
+
+Название команды и краткое ценностное предложение.
+
+### Слайд 2. Проблема
+
+Почему популярность категории не равна эффективности кешбэка.
+
+### Слайд 3. Наш подход
+
+```text
+Segmentation
++
+Causal ML
++
+Global Optimization
+```
+
+### Слайд 4. Данные
+
+Реальные характеристики датасета.
+
+Обнаруженные проблемы и решения по очистке.
+
+### Слайд 5. Сегментация
+
+- Количество сегментов.
+- Размеры.
+- Профили.
+- Сравнение альтернатив.
+
+### Слайд 6. ML
+
+- Baseline.
+- Statistical Uplift.
+- CatBoost.
+- Temporal Validation.
+- Реальные результаты сравнения.
+
+### Слайд 7. Экономика
+
+- Дополнительный оборот.
+- Дополнительный доход.
+- Ожидаемый кешбэк.
+- Дополнительная прибыль.
+- Бюджетные ограничения.
+
+### Слайд 8. Решение
+
+- Выбранные категории.
+- Ставки.
+- Охват.
+- Распределение бюджета.
+
+### Слайд 9. Demo
+
+Интерактивный дашборд.
+
+### Слайд 10. Масштабирование
+
+Переход от хакатонного решения к промышленной архитектуре.
+
+### Слайд 11. Ограничения
+
+- Неопределённость.
+- Неполная поддержка ставок.
+- Экстраполяция на квартал.
+- Взаимодействие категорий.
+
+### Слайд 12. Итог
+
+Реальные преимущества и дальнейшие перспективы.
+
+Количество слайдов адаптируется под официальный регламент.
+
+---
+
+## 29. Сценарий демонстрации
+
+Основной сценарий:
+
+1. Открыть Overview.
+2. Показать официальный бюджет и его использование.
+3. Показать прогноз дополнительного оборота и прибыли.
+4. Выбрать конкретный сегмент.
+5. Показать его покупательский профиль.
+6. Показать выбранные категории и ставки.
+7. Объяснить выбор через rate-response.
+8. Продемонстрировать изменение фильтров.
+9. При готовности показать What-if Simulator.
+10. Показать успешную валидацию submission.
+
+Демонстрация должна быть короткой и предсказуемой.
+
+Не выполнять долгое обучение ML во время защиты.
+
+Подготовить резервные скриншоты и сохранённые результаты.
+
+---
+
+## 30. Потенциальные вопросы жюри
+
+Команда должна подготовить ответы на вопросы:
+
+1. Почему ваша модель оценивает причинный эффект?
+2. Как вы определили контрольную группу?
+3. Как проверили отсутствие утечки?
+4. Почему выбрано такое количество сегментов?
+5. Почему не использовать исходную банковскую сегментацию?
+6. Что происходит при недостатке назначений?
+7. Чем Statistical Uplift отличается от CatBoost?
+8. Как оценивается неопределённость?
+9. Почему нельзя просто выбрать популярные категории?
+10. Как рассчитывается прибыль?
+11. Чем номинальный бюджет отличается от ожидаемых выплат?
+12. Почему выбран MILP?
+13. Что делать, если все предложения убыточны?
+14. Как система обрабатывает Cold Start?
+15. Как учитываются возвраты?
+16. Как проверяется корректность submission?
+17. Почему вы считаете решение масштабируемым?
+18. Как учитывается перенос расходов между категориями?
+19. Насколько надёжен прогноз на три месяца?
+20. Как можно использовать систему в реальном банке?
+
+Ответы должны опираться на фактически реализованные методы.
+
+---
+
+## 31. Definition of Done
+
+Финальное решение считается готовым, если:
+
+- CONTRACTS.md и AGENTS.md согласованы.
+- Официальные правила соблюдены.
+- Подготовлены исторические данные.
+- Все клиенты распределены по сегментам.
+- Получены индивидуальные прогнозы.
+- Получены месячные и квартальные сегментные прогнозы.
+- Выполнена временная валидация.
+- Сравнены альтернативные подходы.
+- Рассчитана экономика.
+- Выполнена глобальная оптимизация.
+- Сформированы сегментные рекомендации.
+- Сформированы клиентские назначения.
+- Общий бюджет не превышен.
+- Сформирован submission.csv.
+- Официальный валидатор проходит.
+- Дашборд отображает тот же результат.
+- Финальные артефакты не являются mock-данными.
+- Реальные метрики задокументированы.
+- Код воспроизводим.
+- Подготовлена презентация.
+- Проведена репетиция защиты.
+
+---
+
+## 32. Стартовые инструкции участникам
+
+### 32.1. ML1 Agent
+
+```text
+You are responsible for Data Engineering and Segmentation.
+
+Read AGENTS.md and CONTRACTS.md.
+
+Preserve the existing ML1 implementation merged through PR #2.
+
+Validate preprocessing artifacts, budget reconciliation,
+feature cutoffs and segment coverage.
+
+Improve tests, segmentation interpretation and reproducibility.
+
+Compare segmentation alternatives with ML2 using historical
+economic backtesting where possible.
+
+Do not modify ML2 or BE modules.
+```
+
+### 32.2. ML2 Agent
+
+```text
+You are responsible for Causal ML and Forecasting.
+
+Read AGENTS.md and CONTRACTS.md.
+
+Use the existing ML1 artifacts.
+
+Implement a reproducible statistical uplift baseline first.
+
+Estimate organic spending and treatment response using
+historical randomized assignments.
+
+Apply partial pooling and variance reduction where justified.
+
+Generate user-level counterfactual predictions for every
+allowed positive rate.
+
+Aggregate predictions to monthly and quarterly segment levels.
+
+Implement CatBoost S-Learner after the baseline is working.
+
+Perform temporal validation and treatment effect diagnostics.
+
+Export all mandatory artifacts defined in CONTRACTS.md.
+
+Do not introduce future leakage.
+
+Do not fabricate metrics.
+
+Do not modify the optimizer.
+```
+
+### 32.3. BE Agent
+
+```text
+You are responsible for the Decision Engine and Integration.
+
+Read AGENTS.md and CONTRACTS.md.
+
+Preserve the existing ML1 implementation.
+
+Do not recreate preprocessing under alternative file names.
+
+Build shared configuration and schema validation.
+
+Implement candidate economics and global constrained
+optimization using MILP and a greedy fallback.
+
+Expand segment recommendations to client assignments.
+
+Implement independent validation and submission export.
+
+Ensure all outputs follow CONTRACTS.md.
+
+Provide a reproducible pipeline and optimization interface
+for the dashboard.
+
+Do not retrain ML during optimization.
+```
+
+### 32.4. Analyst Agent
+
+```text
+You are responsible for EDA and Independent Business Validation.
+
+Read AGENTS.md and CONTRACTS.md.
+
+Analyze data quality, purchasing behavior, campaign
+assignments and segment characteristics.
+
+Independently verify the official budget and economics.
+
+Collaborate with ML2 on treatment effect diagnostics
+and model comparison.
+
+Implement the dashboard if ownership is confirmed.
+
+Use validated artifacts and clearly distinguish forecasts
+from observed results.
+
+Do not duplicate or overwrite ML and BE calculations.
+```
+
+### 32.5. PM Agent
+
+```text
+You are responsible for Product Management and Team Coordination.
+
+Read AGENTS.md and CONTRACTS.md.
+
+Resolve remaining requirement conflicts.
+
+Maintain TASKS.md and the judging criteria matrix.
+
+Coordinate dashboard ownership and UX.
+
+Track dependencies and integration progress.
+
+Prepare product positioning, presentation and demo.
+
+Use only verified results in presentation materials.
+
+Ensure the final submission, dashboard and presentation
+are consistent.
+```
+
+---
+
+## 33. Главный принцип проекта
+
+```text
+Correctness
+    ↓
+Reproducibility
+    ↓
+Working End-to-End Pipeline
+    ↓
+Strong Statistical Baseline
+    ↓
+Model Improvements
+    ↓
+Business Optimization
+    ↓
+Explainable Product
+```
+
+Не усложнять систему ради демонстрации сложности.
+
+Не заменять статистически обоснованные решения неподтверждёнными предположениями.
+
+Не оптимизировать отдельную ML-метрику в ущерб бизнес-цели.
+
+Не откладывать интеграцию до окончания всех экспериментов.
+
+Каждый участник отвечает не только за собственный код, но и за возможность использовать его результат в общем продукте.
+
+Главный критерий успеха — воспроизводимое, экономически обоснованное, валидное решение, которое команда способна убедительно объяснить и продемонстрировать.

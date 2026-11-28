@@ -6,3 +6,38 @@
 __pycache__/
 .ipynb_checkpoints/
 /.idea/
+/artifacts/mock/
+/artifacts/runs/
+
+# Keep directory layout while generated data stays local.
+!/data/
+/data/*
+!/data/processed/
+/data/processed/*
+!/data/processed/.gitkeep
+!/artifacts/mock/
+/artifacts/mock/*
+!/artifacts/mock/.gitkeep
+/artifacts/models/*
+!/artifacts/models/.gitkeep
+
+# Local generated artifacts and caches
+/artifacts/*.parquet
+/artifacts/*.json
+/artifacts/*.cbm
+/artifacts/analytics/legacy_v1/*
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+/artifacts/*.parquet
+/artifacts/*.json
+/artifacts/.publish.lock
+/artifacts/submission.csv
+/submission.csv
+/artifacts/incoming/
+/artifacts/handoffs/
+
+# Local segmentation experiments.
+/artifacts/category_groups/
+/artifacts/segmentation_backtest/

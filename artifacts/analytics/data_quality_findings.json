@@ -1,0 +1,232 @@
+{
+  "volume": {
+    "n_users": 1535,
+    "n_users_with_transactions": 1534,
+    "users_without_transactions": [
+      199
+    ],
+    "n_transactions": 2959621,
+    "n_offers": 13658,
+    "n_categories": 24,
+    "n_eligible_categories": 22,
+    "ts_min": "2024-01-01 00:01",
+    "ts_max": "2025-09-30 23:58",
+    "tx_id_duplicates": 0
+  },
+  "errors": {
+    "n_error": 47092,
+    "error_share": 0.01591149677610748,
+    "rows_by_raw_label": {
+      "Insufficient Balance": 28871,
+      "Bad PIN": 7083,
+      "Technical Glitch": 5968,
+      "Bad Card Number": 1861,
+      "Bad Expiration": 1546,
+      "Bad CVV": 1537,
+      "Insufficient Balance,Technical Glitch": 61,
+      "Bad PIN,Insufficient Balance": 59,
+      "Bad CVV,Insufficient Balance": 19,
+      "Bad PIN,Technical Glitch": 17,
+      "Bad Card Number,Insufficient Balance": 17,
+      "Bad Expiration,Insufficient Balance": 15,
+      "Bad Card Number,Bad Expiration": 10,
+      "Bad Card Number,Bad CVV": 10,
+      "Bad Expiration,Bad CVV": 6,
+      "Bad Expiration,Technical Glitch": 5,
+      "Bad CVV,Technical Glitch": 4,
+      "Bad Card Number,Technical Glitch": 3
+    },
+    "rows_by_single_label": {
+      "Insufficient Balance": 29042,
+      "Bad PIN": 7159,
+      "Technical Glitch": 6058,
+      "Bad Card Number": 1901,
+      "Bad Expiration": 1582,
+      "Bad CVV": 1576
+    },
+    "n_multi_label": 226,
+    "share_by_channel": {
+      "Chip": 0.014896976717915933,
+      "NFC": 0.014543468746426726,
+      "Online": 0.023449847860913694
+    },
+    "share_by_year": {
+      "2024": 0.01597310639586893,
+      "2025": 0.015829463410022806
+    },
+    "error_rows_positive": 45114,
+    "error_rows_negative": 1959,
+    "error_rows_zero": 19,
+    "error_rows_with_cashback": 952,
+    "cashback_on_error_rows_rub": 32471.940000000002,
+    "retry_success_within_60min": 987
+  },
+  "refunds": {
+    "n_refunds": 140368,
+    "refunds_rub": 129556011.02000001,
+    "refund_share_of_purchases": 0.10509639917494953,
+    "share_matched_to_purchase": 0.7536404308674342,
+    "cashback_on_refunds_rub": 0.0,
+    "categories_with_refunds": [
+      2,
+      4,
+      22
+    ],
+    "by_category": {
+      "2": {
+        "n_refunds": 61788,
+        "refund_share_rub": 0.5929,
+        "median_lag_hours": 0.23
+      },
+      "4": {
+        "n_refunds": 61609,
+        "refund_share_rub": 0.4286,
+        "median_lag_hours": 0.22
+      },
+      "22": {
+        "n_refunds": 16946,
+        "refund_share_rub": 0.3598,
+        "median_lag_hours": 64.25
+      }
+    },
+    "other_categories_refunds": 25
+  },
+  "misc": {
+    "zero_amount_rows": 2366,
+    "zero_amount_by_category": {
+      "24": 2360,
+      "3": 3,
+      "7": 1,
+      "9": 1,
+      "5": 1
+    },
+    "fingerprint_duplicates": 2,
+    "purchase_quantiles_rub": {
+      "0.99": 3447.44,
+      "0.999": 10212.19,
+      "0.9999": 22799.01
+    },
+    "large_purchases_gt_p999": 2770,
+    "large_purchases_category_share": {
+      "22": 0.682,
+      "19": 0.081,
+      "24": 0.061,
+      "23": 0.044,
+      "3": 0.041
+    },
+    "max_purchase_rub": 220087.38,
+    "mcc_not_in_catalog_rows": 0,
+    "mcc_category_mismatch_rows": 0,
+    "chip_with_online_city": 2505,
+    "online_channel_not_online_city": 0,
+    "region_null": 374533,
+    "region_null_not_online": 0,
+    "out_of_order_rows": 11
+  },
+  "cashback": {
+    "cashback_rows": 59699,
+    "cashback_rows_without_offer": 0,
+    "cashback_total_rub": 1800850.9300000002,
+    "ratio_to_rate_median": 1.0,
+    "ratio_p01": 0.9828009828009827,
+    "ratio_p99": 1.0184190220668101,
+    "offers_without_any_purchase": 3575,
+    "max_cashback_per_cell_rub": 14591.22
+  },
+  "budget": {
+    "validator_base_monthly_rub": 51083753.745000005,
+    "error_rows_in_base_share": 0.020468581806252693,
+    "net_success_base_monthly_rub": 43961365.607499994,
+    "base_to_net_ratio": 1.1620147154001261,
+    "inflation_by_category": {
+      "2": 2.51,
+      "4": 1.79,
+      "22": 1.59,
+      "17": 1.03
+    },
+    "users_with_zero_base": 17
+  },
+  "users": {
+    "nulls": {
+      "income_rub_year": 9,
+      "education_level": 60,
+      "marital_status": 37,
+      "children_under18": 51,
+      "housing_type": 31,
+      "has_car": 36
+    },
+    "variants": {
+      "gender": {
+        "n_nonstandard": 16,
+        "examples": [
+          "F",
+          "FEMALE",
+          "Female ",
+          "M",
+          "MALE",
+          "Male "
+        ]
+      },
+      "education_level": {
+        "n_nonstandard": 24,
+        "examples": [
+          " bachelor",
+          " master_plus",
+          " vocational",
+          "BACHELOR",
+          "Bachelor",
+          "MASTER_PLUS",
+          "SECONDARY",
+          "Secondary"
+        ]
+      },
+      "marital_status": {
+        "n_nonstandard": 25,
+        "examples": [
+          "DIVORCED",
+          "MARRIED",
+          "Married",
+          "SINGLE",
+          "WIDOWED",
+          "Widowed",
+          "married ",
+          "single "
+        ]
+      },
+      "home_city": {
+        "n_nonstandard": 56,
+        "n_raw_values": 58,
+        "n_after_normalization": 44
+      }
+    },
+    "num_cards_mismatch": 475,
+    "num_cards_gt_cards_csv": 475,
+    "client_since_after_first_tx": 61,
+    "age_consistent": true,
+    "dictionary_columns_missing": [
+      "retirement_age",
+      "household_size"
+    ]
+  },
+  "offers": {
+    "duplicate_keys": 0,
+    "non_eligible": 0,
+    "rate_above_max": 0,
+    "more_than_3_per_month": 0,
+    "rates": {
+      "1": 3329,
+      "2": 2624,
+      "3": 2601,
+      "5": 2677,
+      "7": 1501,
+      "10": 926
+    },
+    "low_support_categories": {
+      "8": 213,
+      "9": 201,
+      "10": 225,
+      "16": 240
+    },
+    "users_with_offers": 1518
+  }
+}

@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+    inputs:
+      export_image:
+        type: boolean
+        default: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check Python with Ruff
+        run: |
+          pip install "$(grep '^ruff==' requirements-dev.txt)"
+          ruff check .
+          ruff format --check .
+      - name: Build image and check Compose
+        run: |
+          docker compose config --quiet
+          docker build --build-arg GIT_COMMIT="$GITHUB_SHA" -t tbank-batch:tested .
+      - name: Run tests and smoke-test batch
+        run: |
+          docker run --rm --network none -v "$PWD/hackathon_cashback:/work/hackathon_cashback:ro" tbank-batch:tested python -m unittest discover -s tests
+          docker run --rm --network none tbank-batch:tested sh -ec 'python scripts/train_practice.py && test -s outputs/submission.csv && test -s outputs/metrics.json'
+      - name: Export tested release image
+        if: inputs.export_image
+        run: docker save tbank-batch:tested | gzip > "$RUNNER_TEMP/image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: inputs.export_image
+        with:
+          name: release-image
+          path: ${{ runner.temp }}/image.tar.gz
+          retention-days: 1

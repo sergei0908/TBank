@@ -1,0 +1,14 @@
+services:
+  batch:
+    image: ${TBANK_IMAGE:-tbank-batch:local}
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${TBANK_REVISION:-local-unversioned}
+    user: "${TBANK_UID:-1000}:${TBANK_GID:-1000}"
+    network_mode: none
+    volumes:
+      - ./hackathon_cashback:/work/hackathon_cashback:ro
+      - ./data/processed:/work/data/processed:ro
+      - ./outputs:/work/outputs
+      - ./artifacts:/work/artifacts

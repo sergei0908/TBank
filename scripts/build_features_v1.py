@@ -1,9 +1,9 @@
 """Аналитика v1: чистка данных и таблицы признаков для ML-команды.
 
 Запуск из папки Tbank_xaxaton:
-    python analyst/build_features_v1.py
+    python scripts/build_features_v1.py
 
-Результат в папке data_v1/:
+Результат в папке artifacts/analytics/legacy_v1/:
     client_month_category.csv  клиент × месяц × категория: оборот, возвраты, кешбэк, назначенная ставка
     user_features.csv          одна строка на клиента: анкета (почищенная) + поведение в 2024 году
     budget_base.csv            база бюджета s0 (как в check_submission.py) по клиенту и категории
@@ -178,8 +178,8 @@ def build_budget_base(tx_raw: pd.DataFrame, cats: pd.DataFrame) -> tuple[pd.Data
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--data", type=Path, default=Path("hackathon_cashback/hackathon_cashback"))
-    p.add_argument("--out", type=Path, default=Path("data_v1"))
+    p.add_argument("--data", type=Path, default=Path("hackathon_cashback"))
+    p.add_argument("--out", type=Path, default=Path("artifacts/analytics/legacy_v1"))
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     report = []

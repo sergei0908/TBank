@@ -2,7 +2,7 @@
 
 Задачи аналитика по AGENTS.md §17–18 и CONTRACTS.md §12–13. Общий `TASKS.md` команды ведёт PM.
 
-Обновлено: 2026-11-28 15:35. Финальный кандидат: `decision-028032ee7d143a3b` (ML2 `ml2-a07a47a71d4e2cfa`). Профиль: `segment_quarter`, контракт 1.1.0.
+Обновлено: 2026-11-28 15:55. Финальный кандидат: `decision-028032ee7d143a3b` (ML2 `ml2-a07a47a71d4e2cfa`). Профиль: `segment_quarter`, контракт 1.1.0.
 
 | # | Задача | Артефакт | Зависит от | Срок | Статус |
 |---|---|---|---|---|---|
@@ -12,12 +12,13 @@
 | T4 | Клиентская аналитика (§17.2) | раздел в `business_insights.md` + charts | ML1 panel, segments | 13:15 | TODO |
 | T5 | Анализ кампаний (§17.3): баланс групп, эффект treatment vs control по ставкам/категориям/сегментам, экономика | `notebooks/t5_campaign_analysis.py`, `artifacts/analytics/campaign_*`, `charts/campaign_*.png` | ML1 panel, segments | 13:45 | DONE |
 | T6 | Дашборд v1: раздел «Решение Q4» на снимке BE (Обзор, Стратегия, Реакция на ставку, Сегменты, Проверки, What-if-заглушка) + раздел «История» на реальных данных (Сегменты 2024, Эффект кешбэка); фильтры; DEMO-плашка | `dashboard/` | BE снимок, ML1, T5 | 14:00 | DONE (решение — на mock до ML2) |
-| T7 | Дашборд к защите: сверка с историей на «Стратегии», T8 и T9 на «Проверках» (только для своего run_id), таблицы модели ML2 вместо сырого JSON, «Реакция на ставку» открывается на выбранном предложении | `dashboard/` | BE, ML2, T8, T9 | 15:30 | DONE |
+| T7 | Дашборд к защите: «Проверки» — модель ML2, T9, T12 по предложениям и периодам, T13 walk-forward, T8; What-if симулятор: своя стратегия из кандидатов, стресс-тест эффекта, точка безубыточности (51% прогноза), предупреждения о неподдержанных и конфликтных сценариях | `dashboard/` | BE, ML2, T8, T9, T12, T13 | 15:30 | DONE |
 | T8 | Независимая проверка экономики (§17.4) снимка decision-028032ee7d143a3b: 7/7 ✅, 9 предложений, конфликтов с историей нет. Ранее: decision-76db516ce5196a6d — 4 из 9 убыточны по истории (такси, путешествия) → исключены ML2 | `notebooks/t8_economics_validation.py`, `artifacts/analytics/economics_validation.json`, `.md`, `economics_crosscheck.parquet` | BE, ML2 | 16:15 | DONE |
 | T9 | Проверка модели ML2 (§17.6) на ml2-a07a47a71d4e2cfa: временное разбиение, 3 метода, метрики из backtest совпали, калибровка лучше Naive; Popularity −127 326 ₽; CatBoost vs Statistical — разница не доказана; 3 предложения сегмента 2 на пуле | `notebooks/t9_model_review.py`, `artifacts/analytics/model_review.json`, `.md`, `charts/model_review_residuals.png` | ML2 | 16:15 | DONE |
 | T10 | Бизнес-выводы (§17.5): 9 выводов по шаблону §12.2, числа из артефактов; вывод 7 — по финальному снимку | `notebooks/t10_business_insights.py`, `artifacts/analytics/business_insights.md`, `charts/insight_*.png` | T3, T5, T8, T9, ML1 | 16:30 | DONE |
 | T11 | Сценарий 2-минутного демо + скриншоты 7 страниц на decision-028032ee7d143a3b | `artifacts/analytics/demo_script.md`, `charts/dashboard_*.png` | T7 | 16:45 | DONE (прогон с таймером — PM) |
-| T12 | Ворота по истории 2025: decision-028032ee7d143a3b проходит — история +97 886 ₽ (95% ДИ 24 477…171 295) при прогнозе +103 145 ₽; decision-76db516… не проходит (прогноз 288 663, история 34 988); рекомендация — 028032; 3 мелких кандидата на исключение для ML2 | `notebooks/t12_strategy_gate.py`, `artifacts/analytics/strategy_gate.*`, `history_screen_exclusions.csv`, `charts/strategy_gate.png` | BE, ML2 | 16:30 | DONE |
+| T12 | Ворота по истории 2025, бутстрэп по клиентам: decision-028032ee7d143a3b проходит — весь 2025 +97 886 ₽ (95% ДИ 27 354…172 896), янв–июл +110 659 ₽, независимые авг–сен +51 856 ₽ (−68 970…173 840, P>0 78%); decision-76db516… не проходит | `notebooks/t12_strategy_gate.py`, `artifacts/analytics/strategy_gate.*`, `strategy_gate_periods.parquet`, `history_screen_exclusions.csv`, `charts/strategy_gate.png` | BE, ML2 | 16:30 | DONE |
+| T13 | Walk-forward: решение по янв–июл, проверка на авг–сен. Устойчивые ворота (P>0 ≥ 90%) +24 095 ₽; ворота по точечной оценке −77 956 ₽ (путешествия, тяжёлый хвост); наивный uplift −101 284 ₽; популярные категории 1% −452 399 ₽ | `notebooks/t13_walk_forward.py`, `artifacts/analytics/walk_forward.md`, `.json`, `.parquet`, `charts/walk_forward.png` | T12 | 16:30 | DONE |
 
 ## Детали
 

@@ -167,6 +167,58 @@ def render(snap: Snapshot, flt: Filters) -> None:
             }
         )
         st.dataframe(view.round(2), hide_index=True, width="stretch")
+    periods = snap.extras.get("strategy_gate_periods")
+    if periods is not None:
+        st.caption(
+            "Вся стратегия по периодам истории, ₽ за квартал. Модель обучалась на январе–июле; "
+            "август–сентябрь — независимая проверка."
+        )
+        labels = {
+            "2025": "Весь 2025 (янв–сен)",
+            "train": "Янв–июл: обучение модели",
+            "holdout": "Авг–сен: независимая проверка",
+        }
+        view = pd.DataFrame(
+            {
+                "Период": periods["period"].map(labels),
+                "Прогноз, ₽": periods["model_profit_rub"].round(0),
+                "История, ₽": periods["hist_profit_rub"].round(0),
+                "ДИ от, ₽": periods["hist_profit_low_rub"].round(0),
+                "ДИ до, ₽": periods["hist_profit_high_rub"].round(0),
+                "Вероятность прибыли": (periods["prob_positive"] * 100)
+                .round(0)
+                .astype(int)
+                .astype(str)
+                + "%",
+                "Проблемные предложения": periods["bad_offers"].replace("", "—"),
+            }
+        )
+        st.dataframe(view, hide_index=True, width="stretch")
+
+    walk = snap.extras.get("walk_forward")
+    if walk:
+        st.subheader("Walk-forward: решение по янв–июл, проверка на авг–сен (T13)")
+        st.caption(
+            "Политики A–C построены без знания августа–сентября; D — финальный снимок "
+            "(обучен на всей истории, справочно). Прибыль — ₽ за квартал по кампаниям авг–сен."
+        )
+        view = pd.DataFrame(walk["policies"])
+        view = pd.DataFrame(
+            {
+                "Политика": view["name"],
+                "Предложений": view["n_offers"],
+                "Номинал, ₽": view["nominal_cost_rub"].round(0),
+                "Факт авг–сен, ₽": view["test_profit_rub"].round(0),
+                "ДИ от, ₽": view["test_low_rub"].round(0),
+                "ДИ до, ₽": view["test_high_rub"].round(0),
+                "Вероятность прибыли": (view["prob_positive"] * 100)
+                .round(0)
+                .astype(int)
+                .astype(str)
+                + "%",
+            }
+        )
+        st.dataframe(view, hide_index=True, width="stretch")
 
     st.subheader("Независимая проверка аналитика (T8)")
     econ = snap.extras.get("economics_validation")

@@ -242,9 +242,8 @@ def run_training(config, *, batch_size=512, bootstrap_draws=300, baseline_only=F
             "forecast_start": periods["forecast_start"],
             "forecast_end": periods["forecast_end"],
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "git_commit": subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-            ).strip(),
+            "git_commit": os.environ.get("TBANK_REVISION")
+            or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
             "raw_data_hash": hashlib.sha256(
                 "".join(
                     digest(raw / name)

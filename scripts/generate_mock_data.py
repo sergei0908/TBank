@@ -1,6 +1,7 @@
 """Build a synthetic segment-quarter example for backend and dashboard development."""
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -62,7 +63,7 @@ def generate(parent: Path) -> Path:
     """Publish a complete fixture atomically and return its versioned directory."""
     start = monotonic()
     parent.mkdir(parents=True, exist_ok=True)
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    commit = os.environ.get("TBANK_REVISION") or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     with tempfile.TemporaryDirectory(dir=parent) as temporary:
         stage = Path(temporary) / "snapshot"
         stage.mkdir()

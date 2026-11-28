@@ -287,9 +287,9 @@ def main() -> None:
     (a.out / "economics_validation.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    cross.to_parquet(a.out / "economics_crosscheck.parquet", index=False)
-
     run_id = snap["manifest"].get("run_id")
+    cross.insert(0, "run_id", run_id)
+    cross.to_parquet(a.out / "economics_crosscheck.parquet", index=False)
     cross_rows = "\n".join(
         f"| {int(r.segment_id)} | {r.category_name} | {int(r.rate_pct)}% | "
         f"{fmt(r.model_profit_per_client_month_rub, 1)} | {r.hist_n_treated} | "

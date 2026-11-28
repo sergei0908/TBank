@@ -23,6 +23,16 @@ CHECKS = {
 }
 
 
+ECON_CHECKS = {
+    "budget_matches": "Бюджет совпадает с независимым расчётом",
+    "nominal_cost_verified": "Номинальная стоимость и лимит бюджета",
+    "expected_cashback_verified": "Ожидаемые выплаты (≠ номиналу)",
+    "incremental_profit_verified": "Доп. доход и прибыль",
+    "segment_consistency_verified": "Одинаковые условия в сегментах",
+    "baseline_comparison_verified": "Лучше наивной политики и «ничего не предлагать»",
+}
+
+
 def _status(value) -> str:
     return {True: "✅ да", False: "❌ нет"}.get(value, "— не проверено")
 
@@ -51,12 +61,25 @@ def render(snap: Snapshot, flt: Filters) -> None:
     if backtest is not None:
         st.dataframe(backtest, hide_index=True, width="stretch")
 
-    st.subheader("Независимая проверка аналитика")
+    st.subheader("Независимая проверка аналитика (T8)")
     econ = snap.extras.get("economics_validation")
     if econ:
-        st.json(econ)
+        rows = [
+            {"Проверка": label, "Результат": _status(econ.get(key))}
+            for key, label in ECON_CHECKS.items()
+        ]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        st.caption(
+            f"Бюджет: аналитик {econ.get('independent_budget_rub'):,.2f} ₽, "
+            f"снимок {econ.get('pipeline_budget_rub'):,.2f} ₽".replace(",", " ")
+        )
+        for warning in econ.get("warnings", []):
+            st.warning(warning, icon="⚠️")
     else:
-        st.info("Появится для реального запуска: artifacts/analytics/economics_validation.json.")
+        st.info(
+            "Нет проверки для этого run_id. Запустите: "
+            "python notebooks/t8_economics_validation.py --snapshot <путь к снимку>"
+        )
 
     with st.expander("Manifest запуска"):
         st.json(snap.manifest)

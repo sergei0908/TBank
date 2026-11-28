@@ -13,10 +13,14 @@ from .preprocessing import read_dimensions
 
 KEY = ["segment_id", "category_id"]
 ACTION = [*KEY, "rate_pct"]
+OBSERVATION = ["user_id", "month", "category_id"]
 MIN_TRAIN = 20
 MIN_CHILD = 60
 SHRINKAGE = 40
 MIN_EVAL_TREATED = 5
+MIN_EVAL_CONTROLS = 20
+MIN_MONTH_TREATED = 1
+MIN_MONTH_CONTROLS = 1
 MIN_EVAL_COVERAGE = 0.90
 SEED = 42
 TRAIN_END = "2025-06"
@@ -151,22 +155,62 @@ def fit_policy(
     )
 
 
-def evaluate_policy(
-    holdout: pd.DataFrame,
-    policy: Policy,
-    user_ids: pd.Index,
-) -> tuple[dict, pd.Series]:
-    """Marginal category DR estimate with held-out category/month arm frequencies."""
-    month_rates = holdout.groupby(["month", "category_id", "rate_pct"]).size()
-    total = month_rates.groupby(level=["month", "category_id"]).transform("sum")
-    propensities = (month_rates / total).rename("propensity")
+def _monthly_overlap(selected: pd.DataFrame, months: list[str]) -> tuple[pd.Series, dict]:
+    """Require both observed arms in each scored month and sufficient period support."""
+    key = [*KEY, "month"]
+    strata = selected.groupby(key).agg(
+        intended_rows=("user_id", "size"),
+        matched_treated=("match", "sum"),
+        controls=("untreated", "sum"),
+    )
+    strata["has_overlap"] = strata["matched_treated"].ge(MIN_MONTH_TREATED) & strata["controls"].ge(
+        MIN_MONTH_CONTROLS
+    )
+    period_support = (
+        strata[["matched_treated", "controls"]]
+        .where(strata["has_overlap"], 0)
+        .groupby(level=KEY)
+        .transform("sum")
+    )
+    supported = (
+        strata["has_overlap"]
+        & period_support["matched_treated"].ge(MIN_EVAL_TREATED)
+        & period_support["controls"].ge(MIN_EVAL_CONTROLS)
+    ).rename("supported")
+    diagnostics = {}
+    for month in months:
+        in_month = strata.index.get_level_values("month") == month
+        month_rows = strata.loc[in_month]
+        monthly_supported = supported.loc[in_month]
+        intended = int(month_rows["intended_rows"].sum())
+        scored = int(month_rows.loc[monthly_supported, "intended_rows"].sum())
+        diagnostics[month] = {
+            "intended_strata": len(month_rows),
+            "strata_without_matched_treated": int(month_rows["matched_treated"].eq(0).sum()),
+            "strata_without_controls": int(month_rows["controls"].eq(0).sum()),
+            "strata_without_overlap": int((~month_rows["has_overlap"]).sum()),
+            "supported_strata": int(monthly_supported.sum()),
+            "intended_hist_rows": intended,
+            "supported_hist_rows": scored,
+            "matched_treated_rows": int(month_rows.loc[monthly_supported, "matched_treated"].sum()),
+            "coverage": scored / intended if intended else 1.0,
+        }
+    return supported, diagnostics
+
+
+def evaluate_policy(holdout: pd.DataFrame, policy: Policy) -> tuple[dict, pd.DataFrame]:
+    """Return marginal category DR estimates, keeping unscored target rows explicit."""
     selected = holdout.merge(
         policy.offers[[*ACTION, "increment_rub"]].rename(columns={"rate_pct": "policy_rate"}),
         on=KEY,
         how="inner",
         validate="many_to_one",
-    )
-    increments = pd.Series(0.0, index=user_ids)
+    ).assign(score=np.nan)
+    selected["match"] = selected["rate_pct"].eq(selected["policy_rate"])
+    selected["untreated"] = selected["rate_pct"].eq(0)
+    months = sorted(holdout["month"].unique())
+    supported, monthly = _monthly_overlap(selected, months)
+    selected = selected.join(supported, on=[*KEY, "month"], validate="many_to_one")
     stats = {
         "offer_count": len(policy.offers),
         "nominal_budget_rub": float(policy.offers["nominal_cost_rub"].sum()),
@@ -175,50 +219,83 @@ def evaluate_policy(
         "supported_hist_rows": 0,
         "matched_treated_rows": 0,
         "match_ess": 0.0,
-        "coverage": 0.0,
-        "profit_rub": None,
+        "coverage": 1.0 if selected.empty else 0.0,
+        "profit_rub": 0.0 if selected.empty else None,
+        "monthly_overlap": monthly,
     }
-    if selected.empty:
-        stats.update(coverage=1.0, profit_rub=0.0)
-        return stats, increments
-    selected = selected.assign(
-        match=selected["rate_pct"].eq(selected["policy_rate"]), untreated=selected["rate_pct"].eq(0)
+    rows = selected.loc[selected["supported"]]
+    if not rows.empty:
+        month_key = ["month", "category_id"]
+        month_rates = holdout.groupby([*month_key, "rate_pct"]).size()
+        total = month_rates.groupby(level=month_key).transform("sum")
+        propensities = (month_rates / total).rename("propensity")
+        rows = rows.join(propensities, on=[*month_key, "rate_pct"])
+        rows = rows.join(policy.controls.rename("q0"), on=KEY)
+        treated_weights = rows.loc[rows["match"], "propensity"].rdiv(1)
+        correction = np.where(
+            rows["match"],
+            (rows["reward"] - rows["q0"] - rows["increment_rub"]) / rows["propensity"],
+            0,
+        )
+        correction -= np.where(
+            rows["untreated"],
+            (rows["reward"] - rows["q0"]) / rows["propensity"],
+            0,
+        )
+        selected.loc[rows.index, "score"] = rows["increment_rub"] + correction
+        stats.update(
+            supported_hist_rows=len(rows),
+            matched_treated_rows=len(treated_weights),
+            match_ess=float(treated_weights.sum() ** 2 / treated_weights.pow(2).sum()),
+            coverage=len(rows) / len(selected),
+            profit_rub=float(selected["score"].sum()),
+        )
+    return stats, selected[[*OBSERVATION, "score"]]
+
+
+def _client_scores(rows: pd.DataFrame, user_ids: pd.Index, score: str = "score") -> pd.Series:
+    return rows.groupby("user_id")[score].sum().reindex(user_ids, fill_value=0.0)
+
+
+def compare_on_common_support(
+    candidate: pd.DataFrame,
+    reference: pd.DataFrame,
+    user_ids: pd.Index,
+) -> dict:
+    """Compare on the union of targets, wherever every proposed action has support."""
+    joined = candidate.merge(
+        reference,
+        on=OBSERVATION,
+        how="outer",
+        suffixes=("_candidate", "_reference"),
+        indicator=True,
+        validate="one_to_one",
     )
-    support = selected.groupby(KEY)[["match", "untreated"]].sum()
-    supported_keys = support.index[
-        support["match"].ge(MIN_EVAL_TREATED) & support["untreated"].ge(20)
-    ]
-    selected = (
-        selected.set_index(KEY).loc[lambda rows: rows.index.isin(supported_keys)].reset_index()
+    comparable = (joined["_merge"].eq("right_only") | joined["score_candidate"].notna()) & (
+        joined["_merge"].eq("left_only") | joined["score_reference"].notna()
     )
-    if selected.empty:
-        return stats, increments
-    month_key = ["month", "category_id"]
-    selected = selected.join(propensities, on=[*month_key, "rate_pct"])
-    selected = selected.join(policy.controls.rename("q0"), on=KEY)
-    treated_weights = selected.loc[selected["match"], "propensity"].rdiv(1)
-    correction = np.where(
-        selected["match"],
-        (selected["reward"] - selected["q0"] - selected["increment_rub"]) / selected["propensity"],
-        0,
-    )
-    correction -= np.where(
-        selected["untreated"], (selected["reward"] - selected["q0"]) / selected["propensity"], 0
-    )
-    scores = (
-        selected.assign(score=selected["increment_rub"] + correction)
-        .groupby("user_id")["score"]
-        .sum()
-    )
-    increments.loc[scores.index] = scores
-    stats.update(
-        supported_hist_rows=len(selected),
-        matched_treated_rows=len(treated_weights),
-        match_ess=float(treated_weights.sum() ** 2 / treated_weights.pow(2).sum()),
-        coverage=len(selected) / stats["intended_hist_rows"],
-        profit_rub=float(increments.sum()),
-    )
-    return stats, increments
+    common = joined.loc[comparable]
+    result = {
+        "intended_union_hist_rows": len(joined),
+        "common_hist_rows": len(common),
+        "coverage": len(common) / len(joined) if len(joined) else 1.0,
+        "candidate_profit_rub": None,
+        "behavior_profit_rub": None,
+        "delta_vs_behavior_rub": None,
+        "paired_95_ci_rub": None,
+    }
+    if len(common) or joined.empty:
+        scores = common.fillna({"score_candidate": 0.0, "score_reference": 0.0})
+        left = _client_scores(scores, user_ids, "score_candidate")
+        right = _client_scores(scores, user_ids, "score_reference")
+        delta, interval = paired_ci(left, right)
+        result.update(
+            candidate_profit_rub=float(left.sum()),
+            behavior_profit_rub=float(right.sum()),
+            delta_vs_behavior_rub=delta,
+            paired_95_ci_rub=interval,
+        )
+    return result
 
 
 def paired_ci(left: pd.Series, right: pd.Series) -> tuple[float, list[float]]:
@@ -249,7 +326,7 @@ def run_backtest(
         )
         train = data.loc[data["month"].le(TRAIN_END)]
         policy = fit_policy(train, segments, ledger, rules, budget)
-        stats, _ = evaluate_policy(data.loc[data["month"].eq(VALIDATION_MONTH)], policy, users)
+        stats, _ = evaluate_policy(data.loc[data["month"].eq(VALIDATION_MONTH)], policy)
         validation[name] = stats
 
     def july_score(name: str) -> float:
@@ -272,7 +349,7 @@ def run_backtest(
     finalists = list(
         dict.fromkeys(["behavior", "category"] + ([diagnostic_hybrid] if diagnostic_hybrid else []))
     )
-    test, client_scores = {}, {}
+    test, scored_rows = {}, {}
     for name in finalists:
         segments = variants[name]
         data = history.merge(
@@ -281,16 +358,20 @@ def run_backtest(
         policy = fit_policy(
             data.loc[data["month"].le(VALIDATION_MONTH)], segments, ledger, rules, budget
         )
-        stats, scores = evaluate_policy(data.loc[data["month"].isin(TEST_MONTHS)], policy, users)
-        test[name], client_scores[name] = stats, scores
+        stats, rows = evaluate_policy(data.loc[data["month"].isin(TEST_MONTHS)], policy)
+        test[name], scored_rows[name] = stats, rows
+    client_scores = {name: _client_scores(rows, users) for name, rows in scored_rows.items()}
     for name in finalists:
-        if test[name]["profit_rub"] is None or test["behavior"]["profit_rub"] is None:
-            continue
-        change, ci = paired_ci(client_scores[name], client_scores["behavior"])
-        _, profit_ci = paired_ci(client_scores[name], pd.Series(0.0, index=users))
-        test[name].update(
-            delta_vs_behavior_rub=change, paired_95_ci_rub=ci, profit_95_ci_rub=profit_ci
+        test[name]["common_support"] = compare_on_common_support(
+            scored_rows[name], scored_rows["behavior"], users
         )
+        if test[name]["profit_rub"] is None:
+            continue
+        _, profit_ci = paired_ci(client_scores[name], pd.Series(0.0, index=users))
+        test[name]["profit_95_ci_rub"] = profit_ci
+        if test["behavior"]["profit_rub"] is not None:
+            change, ci = paired_ci(client_scores[name], client_scores["behavior"])
+            test[name].update(delta_vs_behavior_rub=change, paired_95_ci_rub=ci)
     selected = "behavior"
     if (
         finalist != "behavior"
@@ -298,6 +379,8 @@ def run_backtest(
         and test[finalist]["coverage"] >= MIN_EVAL_COVERAGE
         and test["behavior"]["coverage"] >= MIN_EVAL_COVERAGE
         and test[finalist].get("paired_95_ci_rub", [0])[0] > 0
+        and test[finalist]["common_support"]["coverage"] >= MIN_EVAL_COVERAGE
+        and (test[finalist]["common_support"]["paired_95_ci_rub"] or [0])[0] > 0
     ):
         selected = finalist
 
@@ -311,6 +394,8 @@ def run_backtest(
         "train_through": TRAIN_END,
         "validation_month": VALIDATION_MONTH,
         "test_months": TEST_MONTHS,
+        "holdout_role": "segmentation_selection_confirmation",
+        "ranking_month": VALIDATION_MONTH,
         "best_july_hybrid": best_hybrid,
         "diagnostic_hybrid": diagnostic_hybrid,
         "july_contender": finalist,
@@ -321,15 +406,20 @@ def run_backtest(
         "minimum_child_clients": MIN_CHILD,
         "minimum_train_treated": MIN_TRAIN,
         "minimum_holdout_coverage": MIN_EVAL_COVERAGE,
+        "minimum_period_matched_treated": MIN_EVAL_TREATED,
+        "minimum_period_controls": MIN_EVAL_CONTROLS,
+        "minimum_month_matched_treated": MIN_MONTH_TREATED,
+        "minimum_month_controls": MIN_MONTH_CONTROLS,
         "shrinkage": SHRINKAGE,
         "limitations": [
             "Historical marginal category value with actual payouts, not observed profit of the joint policy.",
             "Assignment propensities estimated as held-out category/month empirical frequencies; exact probabilities unavailable.",
-            "Only actions with at least five matched treated and twenty controls in holdout are evaluated.",
-            "Unsupported rows contribute no estimated value; inspect coverage before drawing comparisons.",
+            "Each scored month needs both observed arms. Period minima apply to the months with overlap.",
+            "Own-support policy estimates may refer to different rows. For a paired comparison, use common_support.",
+            "In common_support, a no-offer action has zero increment; unsupported proposed offers exclude the row.",
             "Bootstrap resamples clients with fixed fitted policies and propensities; it does not capture all design uncertainty.",
             "The diagnostic hybrid is ranked by July coverage when no hybrid meets the July gate.",
-            "August and September are held out from fitting and candidate ranking; Q4 outcomes are unavailable.",
+            "August and September were used to confirm the July segmentation choice and are not a fresh independent final test. Q4 outcomes are unavailable.",
         ],
     }
     output.mkdir(parents=True, exist_ok=True)

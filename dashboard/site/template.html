@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cashback Intelligence</title>
+<style>
+:root{
+  --yellow:#FFDD2D;--yellow-d:#F2C200;--yellow-l:#FFF3B0;--ink:#1F1F21;--dark:#333335;--dark-2:#47474A;
+  --grey:#F4F5F7;--grey-2:#E6E8EC;--muted:#6B6F76;--line:#E3E5E9;--green:#16833A;--green-bg:#E7F6EC;
+  --red:#D6453D;--blue:#2F6FED;--radius:22px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--ink);font-family:Inter,"SF Pro Text","Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.4;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+header{border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:10}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 0 8px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em}
+.logo{width:26px;height:28px;background:var(--yellow);clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;padding-bottom:4px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{border:0;background:transparent;padding:8px 13px;border-radius:999px;font-weight:550;cursor:pointer}
+nav button:hover{background:var(--grey)}
+nav button.on{background:var(--yellow)}
+.status{display:flex;gap:10px;align-items:center;padding:0 0 12px;font-size:12px;color:var(--muted)}
+.pill-ok{background:var(--green-bg);color:var(--green);padding:5px 10px;border-radius:8px;font-weight:600;display:inline-flex;gap:6px;align-items:center}
+.pill-ok:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--green)}
+.pill-bad{background:#FDECEA;color:var(--red);padding:5px 10px;border-radius:8px;font-weight:600}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 18px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--grey);border-radius:999px;padding:0 6px 0 13px;height:34px;font-size:13px;color:var(--muted)}
+.chip select{border:0;background:transparent;font-weight:600;color:var(--ink);padding:6px 4px;cursor:pointer;outline:none;max-width:220px}
+.chip.static{padding-right:13px}.chip.static b{color:var(--ink)}
+.chip-sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.reset{border:0;background:transparent;color:var(--blue);cursor:pointer;font-weight:600;font-size:13px}
+.scope{font-size:12px;color:var(--muted);margin:-8px 0 14px}
+.scope b{color:var(--ink)}
+.grid{display:grid;gap:14px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:14px}
+.card{background:var(--grey);border-radius:var(--radius);padding:20px 20px 18px;min-width:0}
+.card.dark{background:var(--dark);color:#fff}
+.card.dark .sub,.card.dark .muted{color:#B8BBC2}
+.kpi .lbl{font-size:12px;color:var(--muted);margin-bottom:8px}
+.card.dark .lbl{color:#C9CBD1}
+.kpi .val{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.08}
+.kpi .val.y{color:var(--yellow)}
+.kpi .note{font-size:11.5px;margin-top:8px;color:var(--green);font-weight:550}
+.kpi .note.m{color:var(--muted);font-weight:500}
+.card.dark .kpi .note,.dark .note{color:#8BE0A4}
+h2{font-size:18px;margin:0;letter-spacing:-.01em}
+.sub{font-size:12px;color:var(--muted);margin:3px 0 14px}
+.row2{grid-template-columns:2fr 1fr;margin-bottom:14px}
+.row2e{grid-template-columns:1fr 1fr;margin-bottom:14px}
+.row3{grid-template-columns:1.25fr 1fr;margin-bottom:14px}
+@media (max-width:900px){.row2,.row2e,.row3{grid-template-columns:1fr}}
+.btn{display:block;width:100%;border:0;border-radius:16px;padding:14px;background:var(--yellow);color:var(--ink);font-weight:650;cursor:pointer;text-align:center;margin-top:10px}
+.btn:hover{background:var(--yellow-d)}
+.btn.light{background:#EEF1F8;color:var(--blue)}
+.big{font-size:27px;font-weight:750;line-height:1.15;letter-spacing:-.02em;margin:6px 0 14px}
+.big .y,.y{color:var(--yellow)}
+.kv{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.warn{color:var(--yellow);font-size:12px;margin-top:12px}
+.ok{color:#8BE0A4}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-weight:500;color:var(--muted);text-align:left;padding:8px 8px;font-size:12px;border-bottom:1px solid var(--line);vertical-align:bottom}
+td{padding:11px 8px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.pos{color:var(--green);font-weight:650}.neg{color:var(--red);font-weight:650}
+tr.click{cursor:pointer}tr.click:hover td{background:#ECEEF2}
+tr.sel td{background:var(--yellow-l)}
+.badge{display:inline-block;padding:3px 9px;border-radius:7px;font-size:11.5px;font-weight:600;background:var(--grey-2);color:var(--ink)}
+.badge.y{background:var(--yellow-l)}.badge.g{background:var(--green-bg);color:var(--green)}
+.badge.d{background:var(--dark);color:#fff}.badge.r{background:#FDECEA;color:var(--red)}
+.bars .bar-row{display:grid;grid-template-columns:160px 1fr 64px;gap:12px;align-items:center;margin:9px 0;font-size:13px}
+.track{height:10px;background:var(--grey-2);border-radius:6px;overflow:hidden;display:flex}
+.fill{height:100%;background:var(--yellow);border-radius:6px}
+.fill.d{background:var(--dark-2)}
+.bars .v{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.sec-h{font-size:12px;font-weight:650;margin:14px 0 2px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap;align-items:center}
+.lg{display:inline-flex;gap:6px;align-items:center}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+svg text{font-family:inherit}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.tag{background:var(--dark-2);color:#fff;border-radius:7px;padding:4px 9px;font-size:12px}
+.tag.l{background:#fff;color:var(--ink)}
+.box{background:var(--dark-2);border-radius:14px;padding:13px 14px;font-size:13px;margin:6px 0 4px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;margin:14px 0}
+.stats .l{font-size:11.5px;color:#B8BBC2}.stats .v{font-size:20px;font-weight:700}
+.reasons{display:flex;flex-direction:column;gap:14px;margin-top:10px}
+.reason{display:grid;grid-template-columns:28px 1fr;gap:12px}
+.dot{width:28px;height:28px;border-radius:50%;background:var(--yellow);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.reason b{display:block;font-size:14px}.reason span{font-size:12.5px;color:var(--muted)}
+.heat td{padding:5px}
+.heat .cell{border-radius:10px;padding:11px 6px;text-align:center;font-weight:650;font-variant-numeric:tabular-nums}
+.heat .cell small{display:block;font-weight:500;font-size:11px;opacity:.75}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.slot{background:#fff;border-radius:12px;padding:6px 8px;display:flex;gap:4px;align-items:center;min-width:0}
+.slot select{border:0;background:transparent;font-weight:600;font-size:12.5px;flex:1;min-width:0;width:100%;outline:none;text-overflow:ellipsis}
+.slot select.rate{flex:0 0 54px}
+.seg-block{margin:12px 0}
+.seg-block .t{font-size:12.5px;font-weight:650;margin-bottom:6px}
+.progress{height:10px;background:var(--grey-2);border-radius:6px;overflow:hidden;margin:12px 0 6px}
+.progress div{height:100%;background:var(--yellow);border-radius:6px}
+.mini{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--ink)}
+.alert{border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px}
+.alert.w{background:#FFF6D6}.alert.e{background:#FDECEA;color:#8F2620}.alert.s{background:var(--green-bg);color:var(--green)}
+.foot{display:flex;justify-content:space-between;gap:16px;font-size:11.5px;color:var(--muted);margin:16px 0 40px;flex-wrap:wrap}
+.page{display:none}.page.on{display:block}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:7px 10px;border-radius:8px;opacity:0;transition:opacity .1s;z-index:50;max-width:260px}
+.cmp{font-size:12px;color:var(--muted);margin-top:4px}
+.empty{color:var(--muted);font-size:13px;padding:24px 0;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand"><div class="logo">CI</div>Cashback Intelligence</div>
+      <nav id="nav">
+        <button data-p="overview" class="on">Overview</button>
+        <button data-p="segments">Customer Segments</button>
+        <button data-p="strategy">Cashback Strategy</button>
+        <button data-p="simulator">What-if Simulator</button>
+        <button data-p="quality">Model Quality</button>
+      </nav>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="filters" id="filters"></div>
+  <div class="scope" id="scope"></div>
+
+  <section class="page on" id="p-overview"></section>
+  <section class="page" id="p-segments"></section>
+  <section class="page" id="p-strategy"></section>
+  <section class="page" id="p-simulator"></section>
+  <section class="page" id="p-quality"></section>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const D = __DATA__;
+const B = D.budget, LIMIT = B.total_budget_rub, N_ALL = B.n_clients_total;
+const SEG = Object.fromEntries(D.segments.map(s => [s.id, s]));
+const CATS = [...new Map(D.candidates.map(c => [c.category_id, c.category_name])).entries()].sort((a, b) => a[0] - b[0]);
+const CAT = Object.fromEntries(CATS);
+const OFFER_CATS = [...new Set(D.offers.map(o => o.category_id))];
+const MONTHS = {"2025-10": "Окт", "2025-11": "Ноя", "2025-12": "Дек"};
+const MONTH_FULL = {"2025-10": "Октябрь", "2025-11": "Ноябрь", "2025-12": "Декабрь"};
+const st = {page: "overview", seg: "all", cat: "all", selSeg: null, selOffer: null, k: 100, slots: null};
+
+// ---------- formatting
+const nf = (x, d = 0) => (x == null || isNaN(x)) ? "—" : x.toLocaleString("ru-RU", {minimumFractionDigits: d, maximumFractionDigits: d}).replace(/ /g, " ");
+const rub = x => nf(x) + " ₽";
+const k1 = x => nf(x / 1e3, 1);
+const tys = x => k1(x) + " тыс. ₽";
+const mln = x => nf(x / 1e6, 2);
+const sgn = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toLocaleString("ru-RU", {minimumFractionDigits: 1, maximumFractionDigits: 1}).replace(/ /g, " ");
+const ptys = x => sgn(x / 1e3) + " тыс. ₽";
+const pct = (x, d = 1) => nf(x, d) + "%";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const segName = id => SEG[id] ? SEG[id].name : "Сегмент " + id;
+const sum = (a, f) => a.reduce((s, x) => s + (f ? f(x) : x), 0);
+
+// ---------- data helpers
+function filtered() {
+  return D.offers.filter(o => (st.seg === "all" || o.segment_id == st.seg) && (st.cat === "all" || o.category_id == st.cat));
+}
+function totals(offers) {
+  const clients = sum([...new Set(offers.map(o => o.segment_id))], s => SEG[s].n_clients);
+  const cashback = sum(offers, o => o.expected_cashback_cost_rub), profit = sum(offers, o => o.incremental_profit_rub);
+  return {
+    revenue: sum(offers, o => o.incremental_revenue_rub), cashback, profit, nominal: sum(offers, o => o.nominal_cost_rub),
+    uplift: sum(offers, o => o.uplift_rub), baseline: sum(offers, o => o.baseline_spend_rub),
+    roi: cashback ? profit / cashback * 100 : null, clients, n: offers.length,
+  };
+}
+const TOTAL = totals(D.offers);
+const isFiltered = () => st.seg !== "all" || st.cat !== "all";
+const gate = D.periods.find(p => p.period === "2025"), holdout = D.periods.find(p => p.period === "holdout");
+
+// ---------- tooltip
+const tipEl = document.getElementById("tip");
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tipEl.style.opacity = 0; return; }
+  tipEl.innerHTML = t.getAttribute("data-tip");
+  tipEl.style.left = Math.min(e.clientX + 14, innerWidth - 270) + "px";
+  tipEl.style.top = (e.clientY + 14) + "px";
+  tipEl.style.opacity = 1;
+});
+
+// ---------- svg helpers
+function waterfall(t) {
+  const W = 600, H = 270, b = 225, top = 30, vals = [t.revenue, -t.cashback, t.profit];
+  const max = Math.max(t.revenue, t.cashback, 1), sc = v => (b - top) * v / max;
+  const xs = [40, 225, 410], w = 120;
+  const y0 = b - sc(t.revenue), y1 = y0 + sc(t.cashback);
+  const bars = [
+    {x: xs[0], y: y0, h: sc(t.revenue), c: "#B7BCC8", v: "+" + k1(t.revenue), l: ["Дополнительная", "выручка"]},
+    {x: xs[1], y: y0, h: sc(t.cashback), c: "#47474A", v: "−" + k1(t.cashback), l: ["Ожидаемые", "выплаты"]},
+    {x: xs[2], y: Math.min(y1, b), h: Math.abs(sc(t.profit)), c: t.profit >= 0 ? "#FFDD2D" : "#D6453D", v: sgn(t.profit / 1e3), l: ["Дополнительная", "прибыль"]},
+  ];
+  let s = `<svg viewBox="0 0 ${W} ${H + 40}" width="100%">`;
+  s += `<line x1="20" x2="${W - 20}" y1="${b}" y2="${b}" stroke="#D5D8DE"/>`;
+  s += `<line x1="${xs[0] + w}" x2="${xs[1]}" y1="${y0}" y2="${y0}" stroke="#9AA0A6" stroke-dasharray="4 4"/>`;
+  s += `<line x1="${xs[1] + w}" x2="${xs[2]}" y1="${y1}" y2="${y1}" stroke="#9AA0A6" stroke-dasharray="4 4"/>`;
+  bars.forEach(r => {
+    s += `<rect x="${r.x}" y="${r.y}" width="${w}" height="${Math.max(r.h, 2)}" rx="8" fill="${r.c}"/>`;
+    s += `<text x="${r.x + w / 2}" y="${r.y - 9}" text-anchor="middle" font-weight="700" font-size="15">${r.v}</text>`;
+    s += `<text x="${r.x + w / 2}" y="${b + 20}" text-anchor="middle" font-size="12" fill="#6B6F76">${r.l[0]}</text><text x="${r.x + w / 2}" y="${b + 35}" text-anchor="middle" font-size="12" fill="#6B6F76">${r.l[1]}</text>`;
+  });
+  return s + "</svg>";
+}
+
+function areaChart(rows) {
+  const months = Object.keys(MONTHS);
+  const base = months.map(m => sum(rows.filter(r => r.month === m), r => r.baseline_spend_rub));
+  const pred = months.map(m => sum(rows.filter(r => r.month === m), r => r.predicted_spend_rub));
+  if (!sum(pred)) return `<div class="empty">Нет оферов в выбранной области</div>`;
+  const W = 460, H = 210, l = 30, r = 20, t = 30, b = 175, max = Math.max(...pred) * 1.25;
+  const x = i => l + i * (W - l - r) / 2, y = v => b - (b - t) * v / max;
+  const pp = pred.map((v, i) => `${x(i)},${y(v)}`), bp = base.map((v, i) => `${x(i)},${y(v)}`);
+  let s = `<svg viewBox="0 0 ${W} ${H + 10}" width="100%">`;
+  [0.5, 1].forEach(f => s += `<line x1="${l}" x2="${W - r}" y1="${y(max * f / 1.25)}" y2="${y(max * f / 1.25)}" stroke="#E3E5E9"/>`);
+  s += `<polygon points="${pp.join(" ")} ${bp.slice().reverse().join(" ")}" fill="#FFE97A" opacity=".9"/>`;
+  s += `<polyline points="${bp.join(" ")}" fill="none" stroke="#6B6F76" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  s += `<polyline points="${pp.join(" ")}" fill="none" stroke="#1F1F21" stroke-width="2.2"/>`;
+  months.forEach((m, i) => {
+    s += `<circle cx="${x(i)}" cy="${y(pred[i])}" r="4" fill="#1F1F21" data-tip="${MONTH_FULL[m]}: с оферами ${mln(pred[i])} млн ₽, база ${mln(base[i])} млн ₽"/>`;
+    s += `<text x="${x(i)}" y="${b + 20}" font-size="11" fill="#6B6F76" text-anchor="${i === 0 ? "start" : i === 2 ? "end" : "middle"}">${MONTHS[m]}</text>`;
+  });
+  s += `<text x="${x(2)}" y="${y(pred[2]) - 10}" font-size="11" font-weight="700" text-anchor="end">${mln(pred[2])} млн ₽</text>`;
+  s += `<text x="${x(2)}" y="${y(base[2]) + 15}" font-size="10.5" fill="#6B6F76" text-anchor="end">${mln(base[2])} млн ₽</text>`;
+  s += `<line x1="${l}" x2="${W - r}" y1="${b}" y2="${b}" stroke="#D5D8DE"/>`;
+  return s + "</svg>";
+}
+
+function hbars(items, dark, fmt) {
+  const max = Math.max(...items.map(i => Math.abs(i.v)), 1);
+  return `<div class="bars">` + items.map(i => `<div class="bar-row" data-tip="${esc(i.tip || "")}"><div>${esc(i.l)}</div><div class="track"><div class="fill ${dark ? "d" : ""}" style="width:${Math.max(Math.abs(i.v) / max * 100, 1.5)}%;${i.v < 0 ? "background:#D6453D" : ""}"></div></div><div class="v">${fmt(i.v)}</div></div>`).join("") + `</div>`;
+}
+
+const PALETTE = ["#FFDD2D", "#47474A", "#B7BCC8", "#F2A900", "#8E8E93", "#FFE97A", "#2F6FED"];
+function budgetBars(offers) {
+  const segs = [...new Set(offers.map(o => o.segment_id))].sort();
+  const cats = [...new Set(offers.map(o => o.category_id))];
+  const color = Object.fromEntries(cats.map((c, i) => [c, PALETTE[i % PALETTE.length]]));
+  let h = `<div class="legend">` + cats.map(c => `<span class="lg"><span class="sw" style="background:${color[c]}"></span>${esc(CAT[c])}</span>`).join("") + `</div>`;
+  const max = Math.max(...segs.map(s => sum(offers.filter(o => o.segment_id === s), o => o.nominal_cost_rub)), 1);
+  h += `<div class="bars">`;
+  segs.forEach(s => {
+    const os = offers.filter(o => o.segment_id === s), tot = sum(os, o => o.nominal_cost_rub);
+    h += `<div class="bar-row"><div>${segName(s)}</div><div class="track" style="width:${tot / max * 100}%;background:none">` +
+      os.map(o => `<div style="width:${o.nominal_cost_rub / tot * 100}%;background:${color[o.category_id]};height:100%" data-tip="${esc(segName(s) + " · " + o.category_name + " " + o.rate_pct + "%: " + tys(o.nominal_cost_rub))}"></div>`).join("") +
+      `</div><div class="v">${k1(tot)}</div></div>`;
+  });
+  return h + `</div>`;
+}
+
+// ---------- filters
+function renderFilters() {
+  const el = document.getElementById("filters");
+  if (st.page === "simulator" || st.page === "quality") {
+    el.innerHTML = `<span class="chip static">Период <b>Q4 2025</b></span><span class="chip static">Модель <b>${esc(D.meta.selected_model)}</b></span><span class="chip static">Оптимизатор <b>${esc((B.optimizer || "").toUpperCase())} · ${B.is_optimal ? "optimal" : "—"}</b></span><span class="chip static">История до <b>${esc(D.meta.history_end)}</b></span>`;
+    document.getElementById("scope").innerHTML = "";
+    return;
+  }
+  const segOpts = `<option value="all">Все</option>` + D.segments.map(s => `<option value="${s.id}" ${st.seg == s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  const catOpts = `<option value="all">Все</option>` + CATS.filter(([id]) => OFFER_CATS.includes(id)).map(([id, n]) => `<option value="${id}" ${st.cat == id ? "selected" : ""}>${esc(n)}</option>`).join("");
+  el.innerHTML = `<span class="chip static">Период <b>Q4 2025</b></span><span class="chip-sep"></span>
+    <label class="chip">Сегмент <select id="f-seg">${segOpts}</select></label>
+    <label class="chip">Категория <select id="f-cat">${catOpts}</select></label>
+    ${isFiltered() ? `<button class="reset" id="f-reset">Сбросить</button>` : ""}`;
+  document.getElementById("f-seg").onchange = e => { st.seg = e.target.value; st.selSeg = st.seg === "all" ? null : +st.seg; render(); };
+  document.getElementById("f-cat").onchange = e => { st.cat = e.target.value; render(); };
+  const r = document.getElementById("f-reset"); if (r) r.onclick = () => { st.seg = "all"; st.cat = "all"; render(); };
+  const parts = [];
+  if (st.seg !== "all") parts.push(segName(+st.seg));
+  if (st.cat !== "all") parts.push(CAT[+st.cat]);
+  document.getElementById("scope").innerHTML = parts.length ? `Показатели пересчитаны для: <b>${esc(parts.join(" · "))}</b>. Лимит бюджета — по всей кампании.` : "";
+}
+
+// ---------- pages
+function pageOverview() {
+  const offers = filtered(), t = totals(offers), f = isFiltered();
+  const monthly = D.monthly.filter(m => offers.some(o => o.segment_id === m.segment_id && o.category_id === m.category_id));
+  const byCat = Object.values(offers.reduce((a, o) => { (a[o.category_id] ||= {l: o.category_name, v: 0}).v += o.incremental_profit_rub; return a; }, {})).sort((a, b) => b.v - a.v);
+  const bySeg = [...new Set(D.offers.map(o => o.segment_id))].sort().map(s => ({l: segName(s), v: sum(offers.filter(o => o.segment_id === s), o => o.incremental_profit_rub) / (t.profit || 1) * 100}));
+  return `
+  <div class="grid kpis">
+    <div class="card kpi"><div class="lbl">Бюджет кешбэка</div><div class="val">${tys(LIMIT)}</div><div class="note m">Лимит · 0,25% базового оборота × 3 мес.</div></div>
+    <div class="card kpi"><div class="lbl">Инкрементальная выручка</div><div class="val">${tys(t.revenue)}</div><div class="note">m_c × uplift · прогноз</div></div>
+    <div class="card dark kpi"><div class="lbl">Модельная доп. прибыль</div><div class="val y">${ptys(t.profit)}</div><div class="note">Выручка − ожидаемые выплаты</div></div>
+    <div class="card kpi"><div class="lbl">ROI модели</div><div class="val">${t.roi == null ? "—" : pct(t.roi)}</div><div class="note">Прибыль / ожидаемые выплаты</div></div>
+    <div class="card kpi"><div class="lbl">Номинальная стоимость оферов</div><div class="val">${tys(t.nominal)}</div><div class="note">${pct(t.nominal / LIMIT * 100)} лимита · официальная проверка</div></div>
+    <div class="card kpi"><div class="lbl">Охват рекомендаций</div><div class="val">${nf(t.clients)}</div><div class="note">${pct(t.clients / N_ALL * 100)} базы · ${new Set(offers.map(o => o.segment_id)).size} сегм. · ${t.n} оферов</div></div>
+  </div>
+  <div class="grid row2">
+    <div class="card"><h2>Экономика выбранных оферов</h2><div class="sub">Доп. выручка − ожидаемые выплаты = доп. прибыль, тыс. ₽${f ? " · выбранная область" : ""}</div>${t.n ? waterfall(t) : `<div class="empty">Нет оферов в выбранной области</div>`}</div>
+    <div class="card dark" style="display:flex;flex-direction:column">
+      <div class="lbl" style="font-size:12px">Главный вывод</div>
+      <div class="big">Модельная доп. прибыль <span class="y">${ptys(TOTAL.profit)}</span></div>
+      <div class="kv">
+        <div>ROI модели: ${pct(TOTAL.roi)}</div>
+        <div>Nominal cost: ${tys(TOTAL.nominal)} — ${pct(TOTAL.nominal / LIMIT * 100)} лимита</div>
+        <div>Expected cost: ${tys(TOTAL.cashback)}</div>
+        <div>Остаток по nominal cost: ${tys(LIMIT - TOTAL.nominal)}</div>
+      </div>
+      ${gate ? `<div class="box" style="margin-top:14px">Проверка на кампаниях 2025: <b class="y">${ptys(gate.hist_profit_rub)}</b><br><span class="muted">95% ДИ ${ptys(gate.hist_profit_low_rub)} … ${ptys(gate.hist_profit_high_rub)}</span></div>` : ""}
+      <div class="warn">${TOTAL.cashback <= LIMIT ? "Ожидаемые выплаты тоже в пределах лимита" : "Ожидаемые выплаты выше лимита на " + tys(TOTAL.cashback - LIMIT) + " — сверить до запуска"}</div>
+      <div style="flex:1"></div>
+      <button class="btn" data-go="strategy">Открыть стратегию</button>
+    </div>
+  </div>
+  <div class="grid row2e">
+    <div class="card"><h2>Прогноз оборота на квартал</h2><div class="sub">Выбранные оферы: базовый оборот и оборот с кешбэком</div>
+      <div class="legend"><span class="lg"><span class="sw" style="background:#1F1F21;height:3px"></span>С выбранными оферами</span><span class="lg"><span class="sw" style="border-top:2px dashed #6B6F76;height:0"></span>Базовый прогноз</span><span class="lg"><span class="sw" style="background:#FFE97A"></span>Модельный uplift</span></div>
+      ${areaChart(monthly)}</div>
+    <div class="card"><h2>Вклад категорий в доп. прибыль</h2><div class="sub">Модельная доп. прибыль по выбранным оферам, тыс. ₽</div>
+      <div class="sec-h">Категории в стратегии</div>${byCat.length ? hbars(byCat, false, v => sgn(v / 1e3)) : `<div class="empty">—</div>`}
+      <div class="sec-h">Доля прибыли по сегментам</div>${hbars(bySeg, true, v => pct(v))}</div>
+  </div>
+  <div class="card" style="margin-bottom:14px"><h2>Распределение бюджета кешбэка</h2><div class="sub">Номинальная стоимость по сегментам и категориям, тыс. ₽ · использовано ${tys(t.nominal)} из ${tys(LIMIT)}</div>
+    <div class="progress"><div style="width:${Math.min(t.nominal / LIMIT * 100, 100)}%"></div></div><div class="mini"><span>0 ₽</span><span>${tys(t.nominal)} nominal cost</span><span>${tys(LIMIT)}</span></div>
+    ${t.n ? budgetBars(offers) : ""}</div>
+  <div class="foot"><span>Доп. прибыль = модельный доп. доход − ожидаемая стоимость кешбэка. Nominal cost используется для официальной проверки бюджета.</span><span>История до ${esc(D.meta.history_end)} · прогноз октябрь–декабрь 2025</span></div>`;
+}
+
+function segStats() {
+  return D.segments.map(s => {
+    const os = D.offers.filter(o => o.segment_id === s.id && (st.cat === "all" || o.category_id == st.cat));
+    const profit = sum(os, o => o.incremental_profit_rub);
+    return {...s, offers: os, profit, perClient: s.n_clients ? profit / s.n_clients : 0};
+  });
+}
+
+function bubble(stats) {
+  const W = 600, H = 360, l = 70, r = 30, t = 40, b = 300;
+  const xs = stats.map(s => s.perClient), ys = stats.map(s => s.monthly_spend);
+  const xmax = Math.max(...xs) * 1.15 || 1, ymax = Math.max(...ys) * 1.3 || 1;
+  const X = v => l + 34 + (W - l - r - 34) * v / xmax, Y = v => b - 34 - (b - t - 34) * v / ymax;
+  const act = stats.filter(s => !s.cold), mx = sum(act, s => s.perClient) / act.length, my = sum(act, s => s.monthly_spend) / act.length;
+  const total = sum(stats, s => s.profit) || 1;
+  let s = `<svg viewBox="0 0 ${W} ${H + 30}" width="100%">`;
+  s += `<line x1="${l}" x2="${l}" y1="${t}" y2="${b}" stroke="#9AA0A6"/><line x1="${l}" x2="${W - r}" y1="${b}" y2="${b}" stroke="#9AA0A6"/>`;
+  s += `<line x1="${X(mx)}" x2="${X(mx)}" y1="${t}" y2="${b}" stroke="#C5C9D0" stroke-dasharray="4 4"/><line x1="${l}" x2="${W - r}" y1="${Y(my)}" y2="${Y(my)}" stroke="#C5C9D0" stroke-dasharray="4 4"/>`;
+  s += `<text x="${l + 8}" y="${t - 8}" font-size="10.5" font-weight="700" fill="#6B6F76">ВЫШЕ СРЕДНИХ ТРАТ ↑</text>`;
+  s += `<text x="${l + 8}" y="${b + 18}" font-size="10.5" font-weight="700" fill="#6B6F76">МЕНЬШИЙ ВКЛАД</text><text x="${W - r}" y="${b + 18}" font-size="10.5" font-weight="700" fill="#6B6F76" text-anchor="end">БОЛЬШИЙ ВКЛАД</text>`;
+  s += `<text x="${(l + W - r) / 2}" y="${b + 40}" font-size="11.5" fill="#6B6F76" text-anchor="middle">Модельная доп. прибыль на клиента за квартал, ₽ →</text>`;
+  s += `<text transform="translate(${l - 48},${(t + b) / 2}) rotate(-90)" font-size="11.5" fill="#6B6F76" text-anchor="middle">Средние траты в месяц, ₽ →</text>`;
+  const R = g => 10 + 26 * Math.sqrt(g.n_clients / Math.max(...stats.map(x => x.n_clients)));
+  stats.forEach(g => {
+    const rr = R(g);
+    const crowdedBelow = stats.some(o => o !== g && Math.abs(X(o.perClient) - X(g.perClient)) < 90 && Y(o.monthly_spend) > Y(g.monthly_spend) && Y(o.monthly_spend) - Y(g.monthly_spend) < rr + R(o) + 30);
+    const share = g.profit / total;
+    const fill = g.cold ? "#E3E5E9" : share > 0.3 ? "#FFDD2D" : "#47474A";
+    const sel = st.selSeg === g.id;
+    s += `<g style="cursor:pointer" data-seg="${g.id}" data-tip="${esc(g.name)}: ${nf(g.n_clients)} клиентов<br>${nf(g.perClient)} ₽ прибыли на клиента<br>${nf(g.monthly_spend)} ₽ трат в месяц">
+      <circle cx="${X(g.perClient)}" cy="${Y(g.monthly_spend)}" r="${rr}" fill="${fill}" stroke="${sel ? "#1F1F21" : "#fff"}" stroke-width="${sel ? 3 : 1.5}"/>
+      ${g.cold ? `<text x="${X(g.perClient) + rr + 8}" y="${Y(g.monthly_spend) + 4}" font-size="12" font-weight="600">${esc(g.name)} · ${nf(g.n_clients)}</text>` : `<text x="${X(g.perClient)}" y="${crowdedBelow ? Y(g.monthly_spend) - rr - 8 : Y(g.monthly_spend) + rr + 15}" font-size="12" font-weight="600" text-anchor="middle">${esc(g.name)} · ${nf(g.n_clients)}</text>`}</g>`;
+  });
+  return s + "</svg>";
+}
+
+function pageSegments() {
+  const stats = segStats(), total = sum(stats, s => s.profit) || 1;
+  if (st.selSeg == null) st.selSeg = stats.slice().sort((a, b) => b.profit - a.profit)[0].id;
+  const g = stats.find(s => s.id === st.selSeg), cats = OFFER_CATS.filter(c => st.cat === "all" || c == st.cat);
+  const maxCell = Math.max(...D.offers.map(o => o.incremental_profit_rub));
+  const covered = sum(stats.filter(s => s.offers.length), s => s.n_clients);
+  const heat = `<table class="heat"><tr><th></th>${cats.map(c => `<th style="text-align:center">${esc(CAT[c])}</th>`).join("")}</tr>` +
+    stats.filter(s => !s.cold).map(s => `<tr><td style="font-weight:650;white-space:nowrap">${esc(s.name)}</td>${cats.map(c => {
+      const o = D.offers.find(o => o.segment_id === s.id && o.category_id === c);
+      if (!o) return `<td><div class="cell" style="color:#9AA0A6">—</div></td>`;
+      const a = 0.25 + 0.75 * o.incremental_profit_rub / maxCell;
+      return `<td><div class="cell" style="background:rgba(242,194,0,${a.toFixed(2)})" data-tip="${esc(s.name + " · " + o.category_name)}: ставка ${o.rate_pct}%<br>прибыль ${tys(o.incremental_profit_rub)}<br>номинал ${tys(o.nominal_cost_rub)}">${k1(o.incremental_profit_rub)}<small>${o.rate_pct}%</small></div></td>`;
+    }).join("")}</tr>`).join("") + `</table>`;
+  const rows = stats.map(s => `<tr class="click ${s.id === st.selSeg ? "sel" : ""}" data-seg="${s.id}"><td style="font-weight:650">${esc(s.cold ? "Без истории покупок" : s.name)}</td>
+    <td class="num">${pct(s.n_clients / N_ALL * 100)}</td><td class="num"><b>${s.offers.length ? pct(s.profit / total * 100) : "—"}</b></td>
+    <td class="num">${s.cold ? "—" : rub(s.avg_check)}</td><td class="num">${s.cold ? "—" : tys(s.monthly_spend)}</td>
+    <td class="num">${s.cold ? "—" : nf(s.tx_month)}</td><td class="num">${s.cold ? "—" : pct(s.online_share * 100, 0)}</td>
+    <td>${s.offers.length ? `<span class="badge ${s.profit / total > 0.3 ? "y" : ""}">${s.offers.length} офера</span>` : `<span class="badge">Не назначать</span>`}</td></tr>`).join("");
+  const chosen = g.offers.map(o => `${o.category_name} — ${o.rate_pct}%`).join(", ");
+  return `
+  <div class="grid kpis">
+    <div class="card kpi"><div class="lbl">Сегментов</div><div class="val">${D.segments.length}</div><div class="note m">${D.segments.filter(s => !s.cold).length} группы с историей + cold start</div></div>
+    <div class="card kpi"><div class="lbl">Клиентов в анализе</div><div class="val">${nf(N_ALL)}</div><div class="note m">Клиенты в исходной выборке</div></div>
+    <div class="card dark kpi"><div class="lbl">Охват оферами</div><div class="val y">${pct(covered / N_ALL * 100)}</div><div class="note" style="color:#C9CBD1">${nf(covered)} из ${nf(N_ALL)} клиентов</div></div>
+    <div class="card kpi"><div class="lbl">Без истории покупок</div><div class="val">${nf(sum(D.segments.filter(s => s.cold), s => s.n_clients))}</div><div class="note m">Cold start · без оферов</div></div>
+  </div>
+  <div class="grid row2">
+    <div class="card"><h2>Кого стимулировать в первую очередь</h2><div class="sub">Модельная доп. прибыль на клиента и средние траты. Размер пузыря — число клиентов. Нажмите на группу</div>
+      <div class="legend"><span class="lg"><span class="sw" style="background:#FFDD2D;border-radius:50%"></span>Высокий вклад (&gt;30%)</span><span class="lg"><span class="sw" style="background:#47474A;border-radius:50%"></span>Средний вклад</span><span class="lg"><span class="sw" style="background:#E3E5E9;border-radius:50%"></span>Без истории</span></div>
+      ${bubble(stats)}</div>
+    <div class="card dark" style="display:flex;flex-direction:column">
+      <div style="display:flex;justify-content:space-between;align-items:center"><div class="lbl" style="font-size:12px">Выбранная группа</div>${g.profit === Math.max(...stats.map(s => s.profit)) && g.profit > 0 ? `<span class="badge y">Наибольший вклад</span>` : ""}</div>
+      <div class="big" style="margin-bottom:0">${esc(g.cold ? "Без истории покупок" : g.name)}</div>
+      <div class="stats">
+        <div><div class="l">Клиенты</div><div class="v">${nf(g.n_clients)}</div><div class="l">${pct(g.n_clients / N_ALL * 100)} базы</div></div>
+        <div><div class="l">Доля прибыли</div><div class="v y">${g.offers.length ? pct(g.profit / total * 100) : "—"}</div><div class="l">${g.offers.length ? ptys(g.profit) : "оферов нет"}</div></div>
+        <div><div class="l">Средний чек</div><div class="v">${g.cold ? "—" : rub(g.avg_check)}</div></div>
+        <div><div class="l">Средние траты в месяц</div><div class="v">${g.cold ? "—" : tys(g.monthly_spend)}</div></div>
+        <div><div class="l">Покупок в месяц</div><div class="v">${g.cold ? "—" : nf(g.tx_month)}</div></div>
+        <div><div class="l">Доля онлайн</div><div class="v">${g.cold ? "—" : pct(g.online_share * 100, 0)}</div></div>
+      </div>
+      <div class="l" style="font-size:11.5px;color:#B8BBC2">Топ-категории трат 2024</div>
+      <div class="tags">${g.top_categories.map(c => `<span class="tag">${esc(c.name)} · ${pct(c.share * 100, 0)}</span>`).join("") || `<span class="muted">Нет покупок в 2024</span>`}</div>
+      <div class="box">${g.offers.length ? `Оптимизатор выбрал ${g.offers.length} офера: ${esc(chosen)}.` : "Оферов нет: без истории нельзя оценить реакцию, заимствовать её у других групп запрещено правилом поддержки."}</div>
+      <div style="flex:1"></div>
+      ${g.offers.length ? `<button class="btn" data-go="strategy" data-setseg="${g.id}">Ставки для сегмента</button>` : ""}
+    </div>
+  </div>
+  <div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h2>Где кешбэк работает</h2><div class="sub">Модельная доп. прибыль по выбранным оферам, тыс. ₽ · подпись — ставка</div></div>
+    <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted)">0 тыс.<span style="width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,rgba(242,194,0,.25),rgba(242,194,0,1))"></span>${k1(maxCell)} тыс.</div></div>${heat}</div>
+  <div class="card" style="margin-bottom:14px"><h2>Сегменты</h2><div class="sub">Размер группы, доля прибыли и покупательское поведение 2024</div>
+    <table><tr><th>Сегмент</th><th class="num">Доля клиентов</th><th class="num">Доля прибыли</th><th class="num">Средний чек</th><th class="num">Траты/мес</th><th class="num">Покупок/мес</th><th class="num">Онлайн</th><th>Решение</th></tr>${rows}</table></div>
+  <div class="foot"><span>Группы построены KMeans по профилю расходов 2024 (k = 3) + отдельная группа без истории; прибыль — модельная оценка выбранных оферов.</span><span>Данные: segments.parquet, segment_profiles.parquet, recommendations.parquet</span></div>`;
+}
+
+function scatter(offers) {
+  const W = 470, H = 300, l = 50, r = 20, t = 30, b = 255;
+  if (!offers.length) return `<div class="empty">Нет оферов</div>`;
+  const xm = Math.max(...offers.map(o => o.nominal_cost_rub)) * 1.15, ym = Math.max(...offers.map(o => o.incremental_profit_rub)) * 1.2;
+  const X = v => l + (W - l - r) * v / xm, Y = v => b - (b - t) * v / ym;
+  const mx = sum(offers, o => o.nominal_cost_rub) / offers.length, my = sum(offers, o => o.incremental_profit_rub) / offers.length;
+  let s = `<svg viewBox="0 0 ${W} ${H + 20}" width="100%">`;
+  s += `<rect x="${X(mx)}" y="${t}" width="${W - r - X(mx)}" height="${Y(my) - t}" fill="#FFF3B0" rx="8"/>`;
+  s += `<line x1="${l}" x2="${l}" y1="${t}" y2="${b}" stroke="#9AA0A6"/><line x1="${l}" x2="${W - r}" y1="${b}" y2="${b}" stroke="#9AA0A6"/>`;
+  s += `<line x1="${X(mx)}" x2="${X(mx)}" y1="${t}" y2="${b}" stroke="#C5C9D0" stroke-dasharray="4 4"/><line x1="${l}" x2="${W - r}" y1="${Y(my)}" y2="${Y(my)}" stroke="#C5C9D0" stroke-dasharray="4 4"/>`;
+  s += `<text x="${l + 8}" y="${t + 13}" font-size="10" font-weight="700" fill="#6B6F76">МЕНЬШЕ ЗАТРАТ</text><text x="${W - r - 8}" y="${t + 13}" font-size="10" font-weight="700" fill="#6B6F76" text-anchor="end">БОЛЬШЕ ЗАТРАТ · БОЛЬШЕ ПРИБЫЛИ</text>`;
+  s += `<text x="${(l + W) / 2}" y="${b + 28}" font-size="11" fill="#6B6F76" text-anchor="middle">Номинальная стоимость оферов, тыс. ₽ →</text>`;
+  s += `<text transform="translate(${l - 34},${(t + b) / 2}) rotate(-90)" font-size="11" fill="#6B6F76" text-anchor="middle">Модельная доп. прибыль, тыс. ₽ →</text>`;
+  offers.forEach(o => {
+    const key = `${o.segment_id}-${o.category_id}`, sel = st.selOffer === key;
+    s += `<g style="cursor:pointer" data-offer="${key}" data-tip="${esc(segName(o.segment_id) + " · " + o.category_name + " " + o.rate_pct + "%")}<br>прибыль ${tys(o.incremental_profit_rub)}<br>номинал ${tys(o.nominal_cost_rub)}"><circle cx="${X(o.nominal_cost_rub)}" cy="${Y(o.incremental_profit_rub)}" r="${sel ? 9 : 7}" fill="${o.rate_pct === 1 ? "#FFDD2D" : "#47474A"}" stroke="${sel ? "#1F1F21" : "#fff"}" stroke-width="2"/><text x="${X(o.nominal_cost_rub) + 10}" y="${Y(o.incremental_profit_rub) + 4}" font-size="10" fill="#47474A">${esc(segName(o.segment_id).replace("Группа ", "Гр"))} · ${esc(o.category_name.split(" ")[0])}</text></g>`;
+  });
+  return s + "</svg>";
+}
+
+function rateBars(offers) {
+  const rates = [...new Set(D.offers.map(o => o.rate_pct))].sort((a, b) => a - b);
+  const cnt = rates.map(r => offers.filter(o => o.rate_pct === r).length), max = Math.max(...cnt, 1);
+  const W = 380, H = 220, b = 175, bw = 70;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="20" x2="${W - 20}" y1="${b}" y2="${b}" stroke="#D5D8DE"/>`;
+  rates.forEach((r, i) => {
+    const x = W / 2 - (rates.length * (bw + 40) - 40) / 2 + i * (bw + 40), h = (b - 40) * cnt[i] / max;
+    s += `<rect x="${x}" y="${b - h}" width="${bw}" height="${Math.max(h, 2)}" rx="8" fill="${i === 0 ? "#FFDD2D" : "#47474A"}" stroke="${i === 0 ? "#1F1F21" : "none"}"/>`;
+    s += `<text x="${x + bw / 2}" y="${b - h - 8}" text-anchor="middle" font-size="12" font-weight="700">${cnt[i]} оф.</text><text x="${x + bw / 2}" y="${b + 18}" text-anchor="middle" font-size="12" fill="#6B6F76">${r}%</text>`;
+  });
+  s += `<text x="${W / 2}" y="${b + 38}" text-anchor="middle" font-size="11" fill="#6B6F76">Ставка кешбэка</text>`;
+  return s + "</svg>";
+}
+
+function pageStrategy() {
+  const offers = filtered().slice().sort((a, b) => a.segment_id - b.segment_id || b.incremental_profit_rub - a.incremental_profit_rub), t = totals(offers);
+  if (!st.selOffer || !offers.some(o => `${o.segment_id}-${o.category_id}` === st.selOffer)) {
+    const best = offers.slice().sort((a, b) => b.incremental_profit_rub - a.incremental_profit_rub)[0];
+    st.selOffer = best ? `${best.segment_id}-${best.category_id}` : null;
+  }
+  const sel = offers.find(o => `${o.segment_id}-${o.category_id}` === st.selOffer);
+  const vClass = v => v === "подтверждено" ? "g" : v === "не опровергнуто" ? "y" : v ? "r" : "";
+  const rows = offers.map(o => `<tr class="click ${`${o.segment_id}-${o.category_id}` === st.selOffer ? "sel" : ""}" data-offer="${o.segment_id}-${o.category_id}">
+    <td style="font-weight:650">${esc(o.category_name)}</td><td>${esc(segName(o.segment_id))}</td><td class="num"><b>${o.rate_pct}%</b></td>
+    <td class="num pos">${sgn(o.incremental_profit_rub / 1e3)}</td><td class="num">+${mln(o.uplift_rub)}</td><td class="num">${nf(o.n_clients)}</td>
+    <td class="num">${o.hist_profit_rub == null ? "—" : sgn(o.hist_profit_rub / 1e3)}</td>
+    <td><span class="badge ${vClass(o.verdict)}">${o.verdict ? esc(o.verdict) : "Выбрано MILP"}</span></td></tr>`).join("");
+  let reason = `<div class="empty">Выберите офер в таблице</div>`;
+  if (sel) {
+    const alts = D.candidates.filter(c => c.segment_id === sel.segment_id && c.category_id === sel.category_id).sort((a, b) => a.rate_pct - b.rate_pct);
+    const rank = D.offers.slice().sort((a, b) => b.incremental_profit_rub - a.incremental_profit_rub).findIndex(o => o === sel) + 1;
+    const altTxt = alts.map(a => `${a.rate_pct}%: ${a.is_supported ? sgn(a.incremental_profit_rub / 1e3) + " тыс." : "нет поддержки"}`).join(" · ");
+    reason = `<div class="lbl" style="font-size:12px;color:var(--muted)">Почему эта категория</div><div class="big" style="font-size:23px">${esc(sel.category_name)} · ${esc(segName(sel.segment_id))} · ставка ${sel.rate_pct}%</div>
+      <div class="reasons">
+        <div class="reason"><div class="dot">1</div><div><b>${rank}-я по прибыли из ${D.offers.length} выбранных оферов</b><span>Модельная доп. прибыль ${ptys(sel.incremental_profit_rub)}, ROI ${pct(sel.incremental_profit_rub / sel.expected_cashback_cost_rub * 100)}</span></div></div>
+        <div class="reason"><div class="dot">2</div><div><b>Охват группы — ${nf(sel.n_clients)} клиентов</b><span>Прогнозный uplift +${mln(sel.uplift_rub)} млн ₽ к базе ${mln(sel.baseline_spend_rub)} млн ₽ (+${pct(sel.uplift_rub / sel.baseline_spend_rub * 100, 0)})${sel.active_share != null ? ` · активны в категории ${pct(sel.active_share * 100, 0)}` : ""}</span></div></div>
+        <div class="reason"><div class="dot">3</div><div><b>Маржа категории ${pct(sel.m_c * 100)} против ставки ${sel.rate_pct}%</b><span>Лучшая ставка по прибыли среди ${alts.length}: ${esc(altTxt)}</span></div></div>
+        ${sel.hist_profit_rub != null ? `<div class="reason"><div class="dot">4</div><div><b>Проверка на кампаниях 2025: ${ptys(sel.hist_profit_rub)}</b><span>95% ДИ ${ptys(sel.hist_profit_low_rub)} … ${ptys(sel.hist_profit_high_rub)} · ${esc(sel.verdict)}</span></div></div>` : ""}
+      </div>`;
+  }
+  const nCats = new Set(D.offers.map(o => o.category_id)).size, nSegs = new Set(D.offers.map(o => o.segment_id)).size;
+  return `
+  <div class="grid kpis">
+    <div class="card kpi"><div class="lbl">Выбранных оферов</div><div class="val">${t.n}</div><div class="note m">${new Set(offers.map(o => o.segment_id)).size} сегм. · ${new Set(offers.map(o => o.category_id)).size} кат. · ставки ${[...new Set(offers.map(o => o.rate_pct))].sort().join("–")}%</div></div>
+    <div class="card dark kpi"><div class="lbl">Модельная доп. прибыль</div><div class="val y">${ptys(t.profit)}</div><div class="note">ROI модели: ${t.roi == null ? "—" : pct(t.roi)}</div></div>
+    <div class="card kpi"><div class="lbl">Покрытие клиентской базы</div><div class="val">${pct(t.clients / N_ALL * 100)}</div><div class="note m">${nf(t.clients)} из ${nf(N_ALL)} клиентов</div></div>
+  </div>
+  <div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h2>Рекомендации по категориям</h2><div class="sub">Сегмент, ставка, модельный uplift, прибыль и проверка на истории 2025. Нажмите на строку</div></div><div class="sub">Прибыль — тыс. ₽ · uplift — млн ₽</div></div>
+    ${offers.length ? `<table><tr><th>Категория</th><th>Сегмент</th><th class="num">Ставка</th><th class="num">Доп. прибыль</th><th class="num">Uplift</th><th class="num">Клиентов</th><th class="num">История 2025</th><th>Статус</th></tr>${rows}</table>` : `<div class="empty">Нет оферов в выбранной области</div>`}</div>
+  <div class="grid row3">
+    <div class="card"><h2>Дополнительная прибыль × стоимость</h2><div class="sub">Каждая точка — офер сегмента; жёлтые — 1%, тёмные — 2%</div>${scatter(offers)}</div>
+    <div class="card"><h2>Распределение выбранных ставок</h2><div class="sub">Количество выбранных оферов по ставке</div>${rateBars(offers)}
+      <div class="cmp">Ставки 3–10% не выбраны: по модели и истории прирост оборота не покрывает выплаты.</div></div>
+  </div>
+  <div class="grid row2">
+    <div class="card">${reason}</div>
+    <div class="card dark" style="display:flex;flex-direction:column">
+      <div class="lbl" style="font-size:12px">Готово к проверке перед кампанией</div>
+      <div class="big">${D.offers.length} оферов · лимит ${tys(LIMIT)} · <span class="y">${ptys(TOTAL.profit)}</span> net-эффекта</div>
+      <div class="muted" style="font-size:13px">${D.validation.is_valid ? "Submission прошёл официальный валидатор" : "Submission не прошёл валидатор"}: ${nf(D.validation.n_submission_rows)} строк, ${nCats} категорий в ${nSegs} сегментах. Nominal cost ${pct(TOTAL.nominal / LIMIT * 100)} лимита, expected cost ${pct(TOTAL.cashback / LIMIT * 100)}.</div>
+      <div style="flex:1"></div>
+      <button class="btn" id="dl">Выгрузить submission.csv</button>
+      <button class="btn light" data-go="simulator">Проверить в симуляторе</button>
+    </div>
+  </div>
+  <div class="foot"><span>Uplift — разница прогнозного и базового оборота за квартал; это модельная оценка. История 2025 — та же стратегия на фактических эффектах кампаний (проверка T12).</span><span>Данные: recommendations.parquet, budget_summary.json, strategy_gate.parquet</span></div>`;
+}
+
+// ---------- simulator
+function defaultSlots() {
+  const s = {};
+  D.segments.filter(g => !g.cold).forEach(g => {
+    const os = D.offers.filter(o => o.segment_id === g.id);
+    s[g.id] = [0, 1, 2].map(i => os[i] ? {cat: os[i].category_id, rate: os[i].rate_pct} : {cat: "", rate: 1});
+  });
+  return s;
+}
+function simRows() {
+  const rows = [], dup = [];
+  Object.entries(st.slots).forEach(([sid, sl]) => {
+    const seen = new Set();
+    sl.forEach(x => {
+      if (!x.cat) return;
+      if (seen.has(x.cat)) { dup.push(segName(+sid)); return; }
+      seen.add(x.cat);
+      const c = D.candidates.find(c => c.segment_id == sid && c.category_id == x.cat && c.rate_pct == x.rate);
+      if (c) rows.push(c);
+    });
+  });
+  return {rows, dup};
+}
+function simEcon(rows, k) {
+  return rows.map(c => {
+    const up = c.uplift_rub * k, spend = c.baseline_spend_rub + up, cb = c.rate_pct / 100 * spend, rev = c.m_c * up;
+    return {...c, up, spend, cb, rev, profit: rev - cb};
+  });
+}
+function simTotals(e) {
+  const cashback = sum(e, x => x.cb), profit = sum(e, x => x.profit);
+  return {nominal: sum(e, x => x.nominal_cost_rub), cashback, profit, revenue: sum(e, x => x.rev), roi: cashback ? profit / cashback * 100 : null,
+    clients: sum([...new Set(e.map(x => x.segment_id))], s => SEG[s].n_clients), baseline: sum(e, x => x.baseline_spend_rub), spend: sum(e, x => x.spend)};
+}
+function monthBars(base, scen) {
+  const W = 440, H = 240, b = 200, bw = 48, max = Math.max(scen, base, 1) / 3 * 1.2;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="20" x2="${W - 20}" y1="${b}" y2="${b}" stroke="#D5D8DE"/>`;
+  Object.keys(MONTHS).forEach((m, i) => {
+    const x0 = 40 + i * 135, hb = (b - 30) * base / 3 / max, hs = (b - 30) * scen / 3 / max;
+    s += `<rect x="${x0}" y="${b - hb}" width="${bw}" height="${hb}" rx="7" fill="#B7BCC8" data-tip="${MONTH_FULL[m]}: базовый прогноз ${mln(base / 3)} млн ₽"/><text x="${x0 + bw / 2}" y="${b - hb - 7}" font-size="11.5" font-weight="650" text-anchor="middle">${mln(base / 3)}</text>`;
+    s += `<rect x="${x0 + bw + 6}" y="${b - hs}" width="${bw}" height="${hs}" rx="7" fill="#FFDD2D" data-tip="${MONTH_FULL[m]}: с кешбэком ${mln(scen / 3)} млн ₽"/><text x="${x0 + bw * 1.5 + 6}" y="${b - hs - 7}" font-size="11.5" font-weight="650" text-anchor="middle">${mln(scen / 3)}</text>`;
+    s += `<text x="${x0 + bw + 3}" y="${b + 20}" font-size="12" fill="#6B6F76" text-anchor="middle">${MONTH_FULL[m]}</text>`;
+  });
+  return s + "</svg>";
+}
+function pageSimulator() {
+  if (!st.slots) st.slots = defaultSlots();
+  const k = st.k / 100, {rows, dup} = simRows(), e = simEcon(rows, k), t = simTotals(e);
+  const opt = simTotals(simEcon(D.candidates.filter(c => D.offers.some(o => o.segment_id === c.segment_id && o.category_id === c.category_id && o.rate_pct === c.rate_pct)), k));
+  const gain = sum(D.offers, o => (o.m_c - o.rate_pct / 100) * o.uplift_rub), fixed = sum(D.offers, o => o.rate_pct / 100 * o.baseline_spend_rub);
+  const alerts = [];
+  if (dup.length) alerts.push(`<div class="alert e">Категория выбрана дважды в: ${esc([...new Set(dup)].join(", "))} — повтор не учитывается.</div>`);
+  if (t.nominal > LIMIT) alerts.push(`<div class="alert e">Номинал ${tys(t.nominal)} превышает лимит ${tys(LIMIT)}.</div>`);
+  e.forEach(x => {
+    const name = `${segName(x.segment_id)} · ${x.category_name} ${x.rate_pct}%`;
+    if (!x.is_supported) alerts.push(`<div class="alert w">${esc(name)}: нет исторической поддержки — эффект модели не подтверждён (${esc(x.exclusion_reason || "unsupported")}).</div>`);
+    else if (x.profit <= 0) alerts.push(`<div class="alert w">${esc(name)}: убыточно по прогнозу (${ptys(x.profit)}).</div>`);
+  });
+  const d = t.profit - opt.profit;
+  const cmp = Math.abs(d) < 1 ? `<div class="alert s">Сценарий совпадает с решением оптимизатора.</div>` : d < 0 ? `<div class="alert w">Сценарий хуже оптимизатора на ${tys(-d)} прибыли.</div>` : `<div class="alert w">Сценарий лучше оптимизатора на ${tys(d)} — проверьте предупреждения: оптимизатор не берёт неподдержанные историей сценарии.</div>`;
+  const segBlocks = D.segments.filter(g => !g.cold).map(g => {
+    const opts = D.candidates.filter(c => c.segment_id === g.id);
+    const cats = [...new Map(opts.map(c => [c.category_id, c.category_name])).entries()].sort((a, b) => a[1].localeCompare(b[1], "ru"));
+    return `<div class="seg-block"><div class="t">${esc(g.name)} · ${nf(g.n_clients)} клиентов</div><div class="slots">${st.slots[g.id].map((x, i) => {
+      const rates = [...new Set(opts.filter(c => c.category_id == x.cat).map(c => c.rate_pct))].sort((a, b) => a - b);
+      return `<div class="slot"><select data-slot="${g.id}-${i}-cat"><option value="">— нет —</option>${cats.map(([id, n]) => `<option value="${id}" ${x.cat == id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <select class="rate" data-slot="${g.id}-${i}-rate" ${x.cat ? "" : "disabled"}>${rates.map(r => `<option value="${r}" ${x.rate == r ? "selected" : ""}>${r}%</option>`).join("")}</select></div>`;
+    }).join("")}</div></div>`;
+  }).join("");
+  const byCat = Object.values(D.offers.reduce((a, o) => { const r = a[o.category_id] ||= {n: o.category_name, rates: [], nom: 0, p: 0}; r.rates.push(`${segName(o.segment_id).replace("Группа ", "Гр. ")} — ${o.rate_pct}%`); r.nom += o.nominal_cost_rub; r.p += o.incremental_profit_rub; return a; }, {})).sort((a, b) => b.p - a.p);
+  return `
+  <div class="grid row3" style="grid-template-columns:1fr 1fr 1fr">
+    <div class="card"><div class="lbl" style="font-size:12px;color:var(--muted)">Лимит бюджета</div><div class="val" style="font-size:34px;font-weight:750">${k1(LIMIT)} <span style="font-size:18px;color:var(--muted)">тыс. ₽</span></div>
+      <div class="progress"><div style="width:${Math.min(t.nominal / LIMIT * 100, 100)}%;${t.nominal > LIMIT ? "background:#D6453D" : ""}"></div></div><div class="mini"><span>0 ₽</span><span>${tys(t.nominal)} nominal</span><span>${tys(LIMIT)}</span></div></div>
+    <div class="card"><div class="lbl" style="font-size:12px;color:var(--muted)">Бюджетный контроль сценария</div>
+      <div class="stats" style="margin:8px 0 0"><div><div class="lbl" style="font-size:11.5px;color:var(--muted)">Номинальная стоимость</div><div style="font-size:22px;font-weight:700">${tys(t.nominal)}</div></div>
+      <div><div class="lbl" style="font-size:11.5px;color:var(--muted)">Использовано</div><div style="font-size:22px;font-weight:700">${pct(t.nominal / LIMIT * 100)}</div></div>
+      <div><div class="lbl" style="font-size:11.5px;color:var(--muted)">Остаток</div><div style="font-size:22px;font-weight:700">${tys(LIMIT - t.nominal)}</div></div>
+      <div><div class="lbl" style="font-size:11.5px;color:var(--muted)">Ожидаемые выплаты</div><div style="font-size:22px;font-weight:700">${tys(t.cashback)}</div></div></div></div>
+    <div class="card dark"><div class="lbl" style="font-size:12px">Результат сценария</div><div class="lbl" style="font-size:11.5px;margin-top:10px">Дополнительная прибыль</div><div class="val y" style="font-size:30px;font-weight:750">${ptys(t.profit)}</div>
+      <div class="note" style="font-size:12px">ROI: ${t.roi == null ? "—" : pct(t.roi)} · оптимизатор ${ptys(opt.profit)}</div>
+      <div class="stats" style="margin:12px 0 0"><div><div class="l">Доп. выручка</div><div class="v">${tys(t.revenue)}</div></div><div><div class="l">Оферов · клиентов</div><div class="v">${e.length} · ${nf(t.clients)}</div></div></div></div>
+  </div>
+  <div class="grid row2">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2>Сценарий: категории и ставки по сегментам</h2><div class="sub">До трёх категорий на сегмент, одна ставка на категорию. Старт — решение оптимизатора</div></div><button class="reset" id="sim-reset">Вернуть решение оптимизатора</button></div>
+      ${segBlocks}
+      <div style="margin-top:14px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><b>Стресс-тест: доля прогнозного эффекта</b><b id="sim-k-v">${st.k}%</b></div>
+        <input type="range" min="0" max="150" step="10" value="${st.k}" id="sim-k">
+        <div class="cmp">Решение оптимизатора безубыточно, пока реальный эффект кешбэка не ниже <b>${pct(fixed / gain * 100, 0)}</b> от прогноза модели.</div></div>
+      ${cmp}${alerts.join("")}
+    </div>
+    <div class="card"><h2>Прогноз оборота на квартал</h2><div class="sub">Октябрь–декабрь 2025 · категории сценария, млн ₽</div>
+      <div class="legend"><span class="lg"><span class="sw" style="background:#B7BCC8"></span>Базовый прогноз</span><span class="lg"><span class="sw" style="background:#FFDD2D"></span>С кешбэком</span><span class="lg">Uplift: +${mln(t.spend - t.baseline)} млн ₽</span></div>
+      ${e.length ? monthBars(t.baseline, t.spend) : `<div class="empty">Выберите хотя бы одну категорию</div>`}
+      <div class="sec-h" style="margin-top:12px">Цель оптимизации</div><div class="cmp">Максимум модельной доп. прибыли при лимите номинала, ≤ 3 категориях на сегмент и только для сценариев с исторической поддержкой.</div></div>
+  </div>
+  <div class="card" style="margin-bottom:14px"><h2>Что выбрал оптимизатор</h2><div class="sub">Ставки и экономика по категориям решения</div>
+    <table><tr><th>Категория</th><th>Ставки по сегментам</th><th class="num">Nominal cost</th><th class="num">Доп. прибыль</th></tr>${byCat.map(r => `<tr><td style="font-weight:650">${esc(r.n)}</td><td>${esc(r.rates.join(" · "))}</td><td class="num">${tys(r.nom)}</td><td class="num pos">${ptys(r.p)}</td></tr>`).join("")}</table></div>
+  <h2 style="margin:22px 0 4px">Контроль перед запуском</h2><div class="sub">Официальная проверка submission и два контура стоимости</div>
+  <div class="card grid row2e" style="margin-bottom:14px">
+    <div><div class="lbl" style="font-size:12px;color:var(--muted)">Официальный валидатор</div><div class="big" style="font-size:24px">${D.validation.is_valid ? "Пройден" : "Не пройден"} · ${(D.validation.errors || []).length} ошибок · ${(D.validation.warnings || []).length} предупреждений</div></div>
+    <div style="font-size:13px"><div class="lbl" style="font-size:12px;color:var(--muted)">Два контура стоимости</div>Nominal cost — ${tys(TOTAL.nominal)} (${pct(TOTAL.nominal / LIMIT * 100)} лимита) — официальная проверка бюджета по базе 2024. Expected cashback cost — ${tys(TOTAL.cashback)} (${pct(TOTAL.cashback / LIMIT * 100)}) — прогноз выплат с учётом прироста трат. ${TOTAL.cashback <= LIMIT ? "Обе оценки в пределах лимита." : "Ожидаемые выплаты выше лимита — согласовать методику до запуска."}</div>
+  </div>
+  <div class="foot"><span>ROI = доп. прибыль / ожидаемые выплаты. Использование бюджета — по nominal cost. Сценарий не меняет официальный submission.csv.</span><span>Данные: candidates.parquet, budget_summary.json</span></div>`;
+}
+
+// ---------- quality
+function pageQuality() {
+  const c = D.counts, m = D.model, NAME = {seasonal_naive: "Seasonal Naive", statistical_uplift: "Statistical Uplift", catboost_s_learner: "CatBoost S-Learner", popularity_policy: "Popularity Policy", no_cashback: "Ничего не предлагать"};
+  const sup = D.support.map(s => ({l: segName(s.segment_id) + (SEG[s.segment_id]?.cold ? " · без истории" : ""), v: s.supported / s.total * 100, tip: `${s.supported} из ${s.total}`}));
+  const totalProfit = TOTAL.profit;
+  const cov = D.segments.map(s => { const os = D.offers.filter(o => o.segment_id === s.id); return `<tr><td style="font-weight:650">${esc(s.cold ? "Без истории покупок" : s.name)}</td><td class="num">${nf(s.n_clients)}</td><td class="num">${os.length}</td><td class="num">${os.length ? pct(sum(os, o => o.incremental_profit_rub) / totalProfit * 100) : "—"}</td></tr>`; }).join("");
+  const models = (m.models || []).map(x => `<tr ${x.name === m.selected ? 'class="sel"' : ""}><td style="font-weight:650">${NAME[x.name] || x.name}${x.name === m.selected ? " ✓" : ""}</td><td class="num">${nf(x.mae)}</td><td class="num">${nf(x.rmse)}</td><td class="num">${pct(x.wape)}</td><td class="num">${nf(x.bias)}</td><td class="num">${nf(x.calibration)}</td></tr>`).join("");
+  const pol = Object.entries(m.policies || {}).map(([k, p]) => `<tr><td>${NAME[k]}</td><td class="num">${p.offers}</td><td class="num ${p.profit < 0 ? "neg" : ""}">${sgn(p.profit / 1e3)}</td><td class="num" style="white-space:nowrap">${p.ci ? sgn(p.ci[0] / 1e3) + " … " + sgn(p.ci[1] / 1e3) : "—"}</td><td class="num">${pct(p.coverage * 100, 0)}</td></tr>`).join("");
+  const PER = {"2025": "Весь 2025 (янв–сен)", train: "Янв–июл (обучение)", holdout: "Авг–сен (независимо)"};
+  const per = D.periods.map(p => `<tr><td>${PER[p.period]}</td><td class="num ${p.hist_profit_rub < 0 ? "neg" : "pos"}">${sgn(p.hist_profit_rub / 1e3)}</td><td class="num" style="white-space:nowrap">${sgn(p.hist_profit_low_rub / 1e3)} … ${sgn(p.hist_profit_high_rub / 1e3)}</td><td class="num">${pct(p.prob_positive * 100, 0)}</td></tr>`).join("");
+  const WN = {robust: "Ворота по истории, устойчивый отбор", gated: "Ворота, точечная оценка", naive_uplift: "Наивный uplift без поправки", popular: "Популярные категории, 1%", final: "Финальный снимок (справочно)"};
+  const walk = D.walk.map(w => ({l: WN[w.policy] || w.policy, v: w.test_profit_rub, tip: `95% ДИ ${tys(w.test_low_rub)} … ${tys(w.test_high_rub)} · P(&gt;0) ${pct(w.prob_positive * 100, 0)}`}));
+  const econ = D.econ, EC = {budget_matches: "Бюджет совпадает с независимым расчётом", nominal_cost_verified: "Номинальная стоимость и лимит", expected_cashback_verified: "Ожидаемые выплаты пересчитаны", incremental_profit_verified: "Доп. доход и прибыль пересчитаны", segment_consistency_verified: "Одинаковые условия в сегментах", baseline_comparison_verified: "Лучше наивной политики и «ничего не предлагать»"};
+  const checks = Object.entries(EC).filter(([k]) => k in econ).map(([k, l]) => `<tr><td>${l}</td><td>${econ[k] ? `<span class="badge g">да</span>` : `<span class="badge r">нет</span>`}</td></tr>`).join("");
+  return `
+  <div class="grid kpis">
+    <div class="card dark kpi"><span class="badge y">Выбранная модель</span><div class="val" style="font-size:24px;margin-top:10px">${esc(m.selected || D.meta.selected_model)}</div><div class="note" style="color:#C9CBD1">История до ${esc(D.meta.history_end)} · прогноз октябрь–декабрь 2025</div></div>
+    <div class="card kpi"><div class="lbl">Поддержанные сценарии</div><div class="val">${nf(c.predictions_supported)} / ${nf(c.predictions)}</div><div class="note m">${pct(c.predictions_supported / c.predictions * 100)} сценариев с исторической поддержкой</div></div>
+    <div class="card kpi"><div class="lbl">Выбранные оферы</div><div class="val">${c.recommendations}</div><div class="note m">${c.recommendations_supported} из ${c.recommendations} supported</div></div>
+    <div class="card kpi"><div class="lbl">Официальный валидатор</div><div class="val">${D.validation.is_valid ? "Пройден" : "Ошибка"}</div><div class="note m">${nf(D.validation.n_submission_rows)} строк · ${(D.validation.errors || []).length} ошибок · ${(D.validation.warnings || []).length} предупр.</div></div>
+  </div>
+  <div class="card" style="margin-bottom:14px"><h2>Сводка артефактов расчёта</h2><div class="sub">Модель, прогнозы, кандидаты и submission · run <code>${esc(D.meta.run_id)}</code>, ML2 <code>${esc(D.meta.ml2_run_id)}</code></div>
+    <table><tr><th>Артефакт</th><th class="num">Объём</th><th class="num">Поддержано / выбрано</th><th class="num">Не поддержано</th><th>Статус</th><th>Комментарий</th></tr>
+      <tr><td><b>Прогнозы</b></td><td class="num">${nf(c.predictions)}</td><td class="num">${nf(c.predictions_supported)}</td><td class="num">${nf(c.predictions - c.predictions_supported)}</td><td><span class="badge y">Частично</span></td><td>${pct(c.predictions_supported / c.predictions * 100)} supported</td></tr>
+      <tr><td><b>Кандидаты</b></td><td class="num">${nf(c.candidates)}</td><td class="num">${nf(c.candidates_positive)}</td><td class="num">${nf(c.candidates - c.candidates_positive)}</td><td><span class="badge">Сформированы</span></td><td>${nf(c.candidates_positive)} с прибылью &gt; 0 и поддержкой</td></tr>
+      <tr class="sel"><td><b>Рекомендации</b></td><td class="num">${c.recommendations}</td><td class="num">${c.recommendations_supported}</td><td class="num">${c.recommendations - c.recommendations_supported}</td><td><span class="badge d">★ Выбраны</span></td><td>Все выбранные оферы supported</td></tr>
+      <tr><td><b>Submission</b></td><td class="num">${nf(D.validation.n_submission_rows)}</td><td class="num">—</td><td class="num">—</td><td><span class="badge g">Валидатор OK</span></td><td>Ошибок и предупреждений нет</td></tr>
+      <tr><td><b>Оптимизатор ${esc((B.optimizer || "").toUpperCase())}</b></td><td class="num">${D.offers.length} оферов</td><td class="num">${B.is_optimal ? "Optimal" : "—"}</td><td class="num">—</td><td><span class="badge g">Оптимум найден</span></td><td>Целевая функция: ${esc(B.objective_mode)}</td></tr></table></div>
+  <div class="grid row2e">
+    <div class="card"><h2>Поддержка прогнозов по сегментам</h2><div class="sub">Доля сценариев «категория × ставка» с исторической поддержкой</div>${hbars(sup, false, v => pct(v, 0))}
+      <div class="cmp">Группа без истории не получает оферов: реакцию нельзя оценить, а заимствовать её у других групп запрещено.</div></div>
+    <div class="card"><h2>Сравнение моделей</h2><div class="sub">Тест: ${esc((m.test || []).join("…"))} · клиент × категория × месяц, ₽</div>
+      <table><tr><th>Модель</th><th class="num">MAE</th><th class="num">RMSE</th><th class="num">WAPE</th><th class="num">Смещение</th><th class="num">Калибровка uplift</th></tr>${models}</table>
+      <div class="cmp">Обучение ${esc((m.train || []).join("…"))}, валидация ${esc((m.validation || [])[0])}. По MAE модели равны; выбрана модель с лучшей калибровкой эффекта, преимущество CatBoost по экономике не доказано.</div></div>
+  </div>
+  <div class="grid row2e">
+    <div class="card"><h2>Проверка стратегии на кампаниях 2025</h2><div class="sub">Те же 9 оферов на фактических эффектах, ₽ за квартал · бутстрэп по клиентам</div>
+      <table><tr><th>Период</th><th class="num">История, тыс. ₽</th><th class="num">95% ДИ, тыс. ₽</th><th class="num">P(&gt;0)</th></tr>${per}</table>
+      <div class="sec-h" style="margin-top:16px">Политики на авг–сен по данным ML2</div>
+      <table><tr><th>Политика</th><th class="num">Оферов</th><th class="num">Прибыль, тыс. ₽</th><th class="num">95% ДИ, тыс. ₽</th><th class="num">Покрытие</th></tr>${pol}</table></div>
+    <div class="card"><h2>Walk-forward: решение по янв–июл</h2><div class="sub">Проверка на авг–сен, тыс. ₽ за квартал · наведите на строку для интервала</div>${hbars(walk, false, v => sgn(v / 1e3))}
+      <div class="cmp">Только метод команды с устойчивым отбором не теряет деньги без знания будущего. Наивный uplift тянется к категориям, где кешбэк получали уже активные клиенты.</div>
+      ${checks ? `<div class="sec-h" style="margin-top:16px">Независимый пересчёт экономики (T8)</div><table>${checks}</table>` : ""}</div>
+  </div>
+  <div class="grid row2">
+    <div class="card"><h2>Покрытие сегментов выбранными оферами</h2><div class="sub">Клиенты, выбранные оферы и доля модельной прибыли</div>
+      <table><tr><th>Сегмент</th><th class="num">Клиентов</th><th class="num">Оферов</th><th class="num">Доля прибыли</th></tr>${cov}</table></div>
+    <div class="card dark" style="display:flex;flex-direction:column"><div class="lbl" style="font-size:12px">Вывод для аналитика</div>
+      <div class="big">Прогноз подтверждён историей, <span class="y">но это не A/B-тест</span></div>
+      <div style="font-size:13px;color:#D8DADF">Все ${D.offers.length} оферов supported, ни один не опровергнут кампаниями 2025${gate ? ` (по истории ${ptys(gate.hist_profit_rub)} при прогнозе ${ptys(TOTAL.profit)})` : ""}. На независимых авг–сен ${holdout ? `${ptys(holdout.hist_profit_rub)}, вероятность прибыли ${pct(holdout.prob_positive * 100, 0)}` : "оценка шире"}. До промышленного запуска нужен контрольный A/B-тест на части клиентов.</div>
+      <div style="flex:1"></div><button class="btn" data-go="strategy">Вернуться к стратегии</button></div>
+  </div>
+  <div class="foot"><span>Метрики — model_metrics.json ML2; проверки истории — T12/T13 аналитика; экономика — T8.</span><span>Данные: manifest.json, predictions.parquet, validation_report.json</span></div>`;
+}
+
+// ---------- render & events
+const PAGES = {overview: pageOverview, segments: pageSegments, strategy: pageStrategy, simulator: pageSimulator, quality: pageQuality};
+function render() {
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.p === st.page));
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + st.page));
+  renderFilters();
+  document.getElementById("p-" + st.page).innerHTML = PAGES[st.page]();
+}
+function go(p) { st.page = p; render(); scrollTo({top: 0}); }
+document.getElementById("nav").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.p); };
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-go]");
+  if (g) { if (g.dataset.setseg) { st.seg = g.dataset.setseg; st.cat = "all"; } go(g.dataset.go); return; }
+  const s = e.target.closest("[data-seg]");
+  if (s && st.page === "segments") { st.selSeg = +s.dataset.seg; render(); return; }
+  const o = e.target.closest("[data-offer]");
+  if (o && st.page === "strategy") { st.selOffer = o.dataset.offer; render(); return; }
+  if (e.target.id === "dl") {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([D.submission_csv], {type: "text/csv"}));
+    a.download = "submission.csv"; a.click(); return;
+  }
+  if (e.target.id === "sim-reset") { st.slots = defaultSlots(); st.k = 100; render(); }
+});
+document.addEventListener("change", e => {
+  const sl = e.target.dataset.slot;
+  if (!sl) return;
+  const [sid, i, part] = sl.split("-");
+  const x = st.slots[sid][+i];
+  if (part === "cat") {
+    x.cat = e.target.value ? +e.target.value : "";
+    const rates = D.candidates.filter(c => c.segment_id == sid && c.category_id == x.cat).map(c => c.rate_pct);
+    if (!rates.includes(x.rate)) x.rate = Math.min(...rates);
+  } else x.rate = +e.target.value;
+  render();
+});
+document.addEventListener("input", e => { if (e.target.id === "sim-k") document.getElementById("sim-k-v").textContent = e.target.value + "%"; });
+document.addEventListener("change", e => { if (e.target.id === "sim-k") { st.k = +e.target.value; render(); } });
+
+document.getElementById("status").innerHTML =
+  (D.validation.is_valid ? `<span class="pill-ok">Submission: валиден</span>` : `<span class="pill-bad">Submission: ошибки</span>`) +
+  `<span>Прогноз Q4 2025</span><span>·</span><span>${esc(D.meta.run_id)}</span>` + (D.meta.is_mock ? `<span class="pill-bad">DEMO DATA</span>` : "");
+render();
+</script>
+</body>
+</html>

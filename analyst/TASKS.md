@@ -19,6 +19,7 @@
 | T11 | Сценарий 2-минутного демо + скриншоты 7 страниц на decision-028032ee7d143a3b | `artifacts/analytics/demo_script.md`, `charts/dashboard_*.png` | T7 | 16:45 | DONE (прогон с таймером — PM) |
 | T12 | Ворота по истории 2025, бутстрэп по клиентам: decision-028032ee7d143a3b проходит — весь 2025 +97 886 ₽ (95% ДИ 27 354…172 896), янв–июл +110 659 ₽, независимые авг–сен +51 856 ₽ (−68 970…173 840, P>0 78%); decision-76db516… не проходит | `notebooks/t12_strategy_gate.py`, `artifacts/analytics/strategy_gate.*`, `strategy_gate_periods.parquet`, `history_screen_exclusions.csv`, `charts/strategy_gate.png` | BE, ML2 | 16:30 | DONE |
 | T13 | Walk-forward: решение по янв–июл, проверка на авг–сен. Устойчивые ворота (P>0 ≥ 90%) +24 095 ₽; ворота по точечной оценке −77 956 ₽ (путешествия, тяжёлый хвост); наивный uplift −101 284 ₽; популярные категории 1% −452 399 ₽ | `notebooks/t13_walk_forward.py`, `artifacts/analytics/walk_forward.md`, `.json`, `.parquet`, `charts/walk_forward.png` | T12 | 16:30 | DONE |
+| T14 | Сайт-дашборд по макету Cashback Intelligence: 5 страниц, фильтры сегмент/категория, рабочий симулятор, выгрузка submission.csv; собирается из снимка одной командой, открывается без сервера | `dashboard/site/build_site.py`, `template.html`, `index.html`, `README.md` | T8, T9, T12, T13 | 17:00 | DONE |
 
 ## Детали
 

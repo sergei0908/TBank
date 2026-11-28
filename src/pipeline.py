@@ -146,7 +146,14 @@ def run_pipeline(config: dict, *, mock: bool = False, handoff: Path | None = Non
     users, monthly, quarter = (tables[name] for name in PREDICTIONS)
     segments, ledger = tables["segments"], tables["organic_spend"]
     validate_predictions(
-        users, monthly, quarter, segments, categories, rules, cutoff, meta["selected_model"]
+        users,
+        monthly,
+        quarter,
+        segments,
+        categories,
+        rules,
+        periods["history_end_exclusive"],
+        meta["selected_model"],
     )
     cfg = dict(config, paths=dict(paths, raw_data=str(raw)))
     bases = eligible_budget_base(ledger, segments, categories)

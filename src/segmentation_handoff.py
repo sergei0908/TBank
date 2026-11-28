@@ -15,6 +15,7 @@ from .segmentation import MODEL_FILE, BehavioralSegmentModel
 MIN_LOCAL_TREATED = 20
 MIN_LOCAL_CONTROLS = 20
 PANEL_KEY = ["user_id", "month", "category_id"]
+BASELINE_ONLY = "baseline_only"
 
 
 def allowed_rates(categories: pd.DataFrame, rules: dict) -> pd.DataFrame:
@@ -164,6 +165,9 @@ def validate_forecasts(
         or (flags & forecasts["fallback_level"].eq("unsupported")).any()
     ):
         raise ValueError("Invalid ML2 support flag or fallback")
+    baseline_only = forecasts.fallback_level.eq(BASELINE_ONLY)
+    if (baseline_only & (~flags | forecasts.uplift_rub.ne(0))).any():
+        raise ValueError("Baseline-only fallback requires an accepted zero-uplift forecast")
     return len(forecasts)
 
 

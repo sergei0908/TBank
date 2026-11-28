@@ -19,6 +19,9 @@ import pyarrow.parquet as pq
 from src.config import ROOT, load_config, load_offer_rules
 from src.evaluation import POLICY_METHOD, bootstrap_quarter, compare_models, with_options
 from src.forecast import (
+    HEAVY_TAIL_CATEGORY_ID,
+    HEAVY_TAIL_REASON,
+    MAX_INACTIVE_SHARE,
     finish_aggregation,
     iter_user_predictions,
     monthly_partial,
@@ -27,7 +30,7 @@ from src.forecast import (
 from src.preprocessing import read_dimensions
 from src.schemas import validate_predictions
 from src.storage import digest, write_json
-from src.uplift import PANEL_COLUMNS, train_uplift_model
+from src.uplift import ACTION, PANEL_COLUMNS, train_uplift_model
 
 
 def file_entry(path):
@@ -37,7 +40,7 @@ def file_entry(path):
     }
 
 
-def write_forecasts(path, batches, segments, model):
+def write_forecasts(path, batches, segments, model, *, support_path=None):
     partial = []
     writer = None
     try:
@@ -52,7 +55,13 @@ def write_forecasts(path, batches, segments, model):
             writer.close()
     if writer is None:
         raise ValueError("Cannot publish an empty forecast roster")
-    return finish_aggregation(partial, support_metadata(model))
+    rates = partial[0].loc[lambda rows: rows.rate_pct.gt(0), ACTION[1:]].drop_duplicates()
+    monthly, quarter, support = finish_aggregation(
+        partial, support_metadata(model, segments, rates)
+    )
+    if support_path is not None:
+        support.to_parquet(support_path, index=False)
+    return monthly, quarter
 
 
 def _json_safe(data):
@@ -143,7 +152,10 @@ def run_training(config, *, batch_size=512, bootstrap_draws=300, baseline_only=F
         fallback_policy=(
             "Pool only matched comparisons for the same category, rate and activity, "
             "with local evidence and acceptable local balance. Cold Start cannot borrow "
-            "active segments' response. Unsupported clients retain their baseline."
+            "active segments' response. A segment needs a supported active layer and at most "
+            f"{MAX_INACTIVE_SHARE:.0%} inactive clients. An inactive client without layer support "
+            "uses the baseline_only "
+            "fallback with zero uplift and full cashback cost in qualifying segments."
         ),
         limitations=[
             "Policy evaluation is conditional on historical overlap and measured covariates.",
@@ -176,7 +188,18 @@ def run_training(config, *, batch_size=512, bootstrap_draws=300, baseline_only=F
         batches = iter_user_predictions(
             model, feature_ids, segments, categories, config, rules=rules, batch_size=batch_size
         )
-        monthly, quarter = write_forecasts(user_path, batches, segments, model)
+        support_path = stage / "segment_support.parquet"
+        monthly, quarter = write_forecasts(
+            user_path, batches, segments, model, support_path=support_path
+        )
+        diagnostics = pd.read_parquet(support_path)
+        report["segment_support"] = {
+            "max_inactive_share": MAX_INACTIVE_SHARE,
+            "positive_scenarios": len(diagnostics),
+            "supported_scenarios": int(diagnostics.is_supported.sum()),
+            "meets_activity_rule": int(diagnostics.meets_activity_rule.sum()),
+            "screened_scenarios": int(diagnostics.exclusion_reason.eq(HEAVY_TAIL_REASON).sum()),
+        }
         report["inference_seconds"] = perf_counter() - start
         quarter = bootstrap_quarter(
             panel, model, segments, categories, final, rules, quarter, bootstrap_draws
@@ -238,6 +261,7 @@ def run_training(config, *, batch_size=512, bootstrap_draws=300, baseline_only=F
             "model_id": model_id,
             "segmentation_id": "segments-" + source_entries[segment_path.name]["sha256"][:16],
             "selected_model": selected,
+            "decision_screens": {str(HEAVY_TAIL_CATEGORY_ID): HEAVY_TAIL_REASON},
             "history_end": (cutoff - timedelta(days=1)).isoformat(),
             "forecast_start": periods["forecast_start"],
             "forecast_end": periods["forecast_end"],

@@ -27,6 +27,8 @@ def _greedy(rows, scores, costs, budget, cap):
             i,
         ),
     )
+    affordable = (i for i in range(len(rows)) if cap and costs[i] <= budget)
+    best_single = max(affordable, key=scores.__getitem__, default=None)
     slots = Counter()
     used = set()
     chosen = []
@@ -38,6 +40,8 @@ def _greedy(rows, scores, costs, budget, cap):
         slots[segment] += 1
         used.add((segment, category))
         budget -= costs[i]
+    if best_single is not None and scores[best_single] > sum(scores[i] for i in chosen):
+        return [best_single]
     return chosen
 
 
@@ -105,9 +109,9 @@ def optimize_cashback(
     scores = [Decimal(str(x)) for x in rows[objective_column]]
     costs = [Decimal(str(x)) for x in rows[COST]]
     chosen = _greedy(rows, scores, costs, budget, max_categories)
-    method, status, optimal, gap = "greedy", "trivial", True, None
+    method, status, optimal, gap = "trivial", "trivial", True, None
     if len(rows) and max_categories:
-        optimal = False
+        method, optimal = "greedy", False
         try:
             result = milp(
                 c=-rows[objective_column].to_numpy(dtype=float),
@@ -153,9 +157,9 @@ def optimize_cashback(
     )
     info = dict(
         optimizer=method,
-        solver_status=status,
+        solver_status=f"greedy fallback (MILP: {status})" if method == "greedy" else status,
         is_optimal=optimal,
-        mip_gap=gap,
+        mip_gap=gap if method == "milp" else None,
         nominal_cost_rub=float(sum(costs[i] for i in chosen)),
         objective_value=float(sum(scores[i] for i in chosen)),
     )

@@ -37,3 +37,7 @@ __pycache__/
 /submission.csv
 /artifacts/incoming/
 /artifacts/handoffs/
+
+# Local segmentation experiments.
+/artifacts/category_groups/
+/artifacts/segmentation_backtest/

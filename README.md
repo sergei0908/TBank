@@ -49,4 +49,4 @@ python scripts/generate_mock_data.py
 python -m unittest discover -s tests
 ```
 
-Генератор записывает в `artifacts/mock/` сегменты, базовые расходы, месячные и квартальные прогнозы, таблицу кандидатов, справочник категорий и правила. Записи синтетические. Контрольные суммы перечислены в `manifest.json` с признаком `is_mock: true`. Пример для проверки отказа валидатора лежит отдельно в `invalid/rate_above_cap.csv`.
+Генератор печатает путь к синтетическому снимку в `artifacts/runs/fixture-*/`. Схемы соответствуют §4.2 AGENTS.md. В `predictions.parquet` каждая строка описывает клиента, месяц, категорию и положительную ставку. В `candidates.parquet` суммы относятся ко всему сегменту за квартал. База 2024 года хранится в `budget_ledger.parquet`. В `manifest.json` записаны контрольные суммы и `is_fixture: true`. Пример превышения ставки лежит в `invalid/rate_above_cap.csv`.

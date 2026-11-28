@@ -46,13 +46,16 @@ def bar(
     return _layout(fig, title)
 
 
-def heatmap(pivot: pd.DataFrame, title: str, value_title: str, fmt: str = ".0f") -> go.Figure:
+def heatmap(
+    pivot: pd.DataFrame, title: str, value_title: str, fmt: str = ".0f", zmin: float | None = None
+) -> go.Figure:
     fig = px.imshow(
         pivot,
         text_auto=fmt,
         aspect="auto",
         color_continuous_scale=["#FFFFFF", ACCENT, "#B8860B"],
         labels={"color": value_title},
+        range_color=None if zmin is None else (zmin, float(pivot.max().max())),
     )
     fig.update_xaxes(title=None, side="bottom")
     fig.update_yaxes(title=None)

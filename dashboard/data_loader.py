@@ -111,9 +111,15 @@ def _load_extras(snap: Snapshot) -> dict:
         data = _read_json(ARTIFACTS / f"{name}.json")
         if data:
             extras[name] = data
-    validation = _read_json(ARTIFACTS / "analytics" / "economics_validation.json")
-    if validation:
-        extras["economics_validation"] = validation
+    cross_path = ARTIFACTS / "analytics" / "economics_crosscheck.parquet"
+    if cross_path.exists():
+        cross = pd.read_parquet(cross_path)
+        # Проверка аналитика относится к конкретному запуску: другой run_id не показываем.
+        if "run_id" in cross and (cross["run_id"] == snap.run_id).all():
+            extras["economics_crosscheck"] = cross
+            validation = _read_json(ARTIFACTS / "analytics" / "economics_validation.json")
+            if validation:
+                extras["economics_validation"] = validation
     return extras
 
 

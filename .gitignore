@@ -8,6 +8,7 @@ __pycache__/
 /.idea/
 /artifacts/mock/
 /artifacts/runs/
+/artifacts/ml2/
 
 # Keep directory layout while generated data stays local.
 !/data/

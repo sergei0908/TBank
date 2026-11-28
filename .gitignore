@@ -42,3 +42,5 @@ __pycache__/
 # Local segmentation experiments.
 /artifacts/category_groups/
 /artifacts/segmentation_backtest/
+
+/artifacts/scenarios/

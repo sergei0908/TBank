@@ -10,3 +10,6 @@
 !configs/*.yaml
 !src/
 !src/*.py
+!dashboard/
+!dashboard/**/
+!dashboard/**/*.py

@@ -106,3 +106,42 @@ python -m unittest discover -s tests
    При локальном запуске копия файла для сдачи также сохраняется по `paths.submission`.
 
 Реальный запуск принимает готовые прогнозы. Для повторного расчёта оптимизации обучение не требуется.
+
+## Реальная сдача и дашборд
+
+Из корня checkout с Python 3.12 и официальными CSV в `hackathon_cashback/`:
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m src.preprocessing --data hackathon_cashback
+python -m src.segmentation --data hackathon_cashback
+python -m src.segmentation_handoff
+```
+
+ML2 выпускает архив прогнозов для полученной сегментации и реестра. Сохраните архив конкретного запуска для повторного расчёта. Для новой поставки задайте путь к ZIP в переменной `ML2_ZIP`. Следующие команды распаковывают её в отдельный каталог, проверяют прогнозы через ML1 и публикуют результат BE:
+
+```sh
+ML2_DIR=$(mktemp -d)
+unzip "$ML2_ZIP" 'artifacts/incoming/*' -d "$ML2_DIR"
+HANDOFF="$ML2_DIR/artifacts/incoming/manifest.json"
+python -m src.segmentation_handoff --predictions "$ML2_DIR/artifacts/incoming/user_predictions.parquet"
+make decision HANDOFF="$HANDOFF"
+python scripts/validate_artifacts.py artifacts/manifest.json
+python hackathon_cashback/check_submission.py submission.csv --data hackathon_cashback
+python -c 'import hashlib,pathlib; print(hashlib.sha256(pathlib.Path("submission.csv").read_bytes()).hexdigest())'
+python -m streamlit run dashboard/app.py
+```
+
+В новых прогнозах `as_of=2025-10-01`, а в манифесте `history_end=2025-09-30`. Для воспроизведения архивной поставки `ml2-local-e4d65add18fac5b9` с прежним значением `as_of` выполняйте команду BE с флагом `--legacy-inclusive-as-of`. Проверка новой отсечки ML1 относится к новым поставкам.
+
+Осторожный вариант на тех же прогнозах:
+
+```sh
+python -m src.pipeline --handoff "$HANDOFF" --exclude-categories 9 22
+python scripts/validate_artifacts.py artifacts/scenarios/exclude-9-22/manifest.json
+python hackathon_cashback/check_submission.py artifacts/scenarios/exclude-9-22/submission.csv --data hackathon_cashback
+```
+
+Для архива добавьте тот же флаг даты. Сценарий имеет собственный CSV, манифест и каталог запуска. Бюджет остаётся общим для всех официально допустимых категорий. Для просмотра конкретного результата передайте `DASHBOARD_SNAPSHOT` с путём к каталогу запуска перед `python -m streamlit run dashboard/app.py`. Без переменной приложение следует `artifacts/manifest.json → snapshot_path`. Поле `dashboard_consistency` подтверждает сверку сохранённых назначений, CSV и глобальных KPI. Исторические исследования аналитика и дополнительные панели проверяются отдельно.

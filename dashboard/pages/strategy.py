@@ -58,8 +58,42 @@ def render(snap: Snapshot, flt: Filters) -> None:
     )
 
     st.subheader("Выбранные предложения")
-    table = recs[[c for c in COLUMNS if c in recs]].rename(columns=COLUMNS)
+    cross = snap.extras.get("economics_crosscheck")
+    columns = dict(COLUMNS)
+    if cross is not None:
+        hist = cross[
+            [
+                "segment_id",
+                "category_id",
+                "rate_pct",
+                "model_profit_per_client_month_rub",
+                "hist_profit_adjusted_rub",
+                "hist_n_treated",
+                "conflict",
+            ]
+        ]
+        recs = recs.merge(hist, on=["segment_id", "category_id", "rate_pct"], how="left")
+        recs["conflict"] = recs["conflict"].map({True: "⚠️ не подтверждается", False: "✅"})
+        columns |= {
+            "model_profit_per_client_month_rub": "Модель, ₽/клиент-мес",
+            "hist_profit_adjusted_rub": "История 2025, ₽/клиент-мес",
+            "hist_n_treated": "Назначений в истории",
+            "conflict": "Сверка с историей",
+        }
+    table = recs[[c for c in columns if c in recs]].rename(columns=columns)
     st.dataframe(table, hide_index=True, width="stretch")
+    if cross is not None:
+        bad = cross[cross["conflict"]]
+        if len(bad):
+            share = bad["model_profit_rub"].sum() / cross["model_profit_rub"].sum()
+            st.warning(
+                f"{len(bad)} из {len(cross)} предложений ({share:.0%} прогнозной прибыли) "
+                "убыточны по истории кампаний 2025 с поправкой на базу клиента. "
+                "Подробно — «Проверки и качество».",
+                icon="⚠️",
+            )
+    else:
+        st.caption("Сверка с историей появится после notebooks/t8_economics_validation.py.")
 
     st.subheader("Файл сдачи")
     if snap.submission is None:

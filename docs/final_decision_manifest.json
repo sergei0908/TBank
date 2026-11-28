@@ -1,0 +1,69 @@
+{
+  "contract_version": "1.1.0",
+  "is_mock": false,
+  "run_id": "decision-028032ee7d143a3b",
+  "model_id": "statistical_uplift-fb7950e1d9865d58",
+  "segmentation_id": "segments-c2e72eca3ac1b1cf",
+  "selected_model": "statistical_uplift",
+  "decision_screens": {
+    "22": "heavy_tail_screen"
+  },
+  "history_end": "2025-09-30",
+  "forecast_start": "2025-10",
+  "forecast_end": "2025-12",
+  "created_at": "2026-11-28T11:51:18.282607+00:00",
+  "git_commit": "7d8593b568c7d1d2475602fde3dc5783d9e73e6f",
+  "raw_data_hash": "6ad4dcc9e35c222a49a2b77df5bc3a17357ed6920503a7942668cd7b57071e9f",
+  "config_hash": "8ab5d06c9f9fafc02049c2d99f7517f736fb509a3ebce1b73bb530d87b0e6c72",
+  "random_state": 42,
+  "files": {
+    "submission.csv": {
+      "rows": 4554,
+      "sha256": "063bae721dafd8c3f5c46911e26039c082ed7b9ede10cfe5b577ff6c69332c56"
+    },
+    "segments.parquet": {
+      "rows": 1535,
+      "sha256": "c2e72eca3ac1b1cf2103a9cb74c71dc9123558e237517b4384ff98cd5bbfc512"
+    },
+    "monthly_predictions.parquet": {
+      "rows": 1548,
+      "sha256": "140642f8a3a77e01fa91849cc09a222a96a33e4fba087f042686368ddf92313c"
+    },
+    "predictions.parquet": {
+      "rows": 516,
+      "sha256": "ba735ac80515d000bba6249f7906682bf8b906fa2662af6337bb651c039424fa"
+    },
+    "candidates.parquet": {
+      "rows": 428,
+      "sha256": "f61df24a0667e9a73605e6d3101c95c14a18f09013828c080434200ffec9173c"
+    },
+    "recommendations.parquet": {
+      "rows": 9,
+      "sha256": "79313e189f4add80ed111033100e32d9a3e409b5ba2862b8249753334b21ed88"
+    },
+    "selected_offers.parquet": {
+      "rows": 4554,
+      "sha256": "be6c3f946af505f2bda4160bc3285ad9323852f1e7b17e0d2deaa3dc99d0ed99"
+    },
+    "budget_summary.json": {
+      "rows": 1,
+      "sha256": "546f47106577afaf13b10a63970d7a54b880fe9eb992188190b2918a044a183e"
+    },
+    "validation_report.json": {
+      "rows": 1,
+      "sha256": "cc333ccf83f4eb17ca6f48cd25fc35293add2bd2ccd3bd80442d8ca640a2badd"
+    }
+  },
+  "input_run_id": "ml2-a07a47a71d4e2cfa",
+  "excluded_category_ids": [],
+  "legacy_inclusive_as_of": false,
+  "input_hashes": {
+    "user_predictions.parquet": "fa68090526c836a64b1de82040aec23c247c3bd4c3b0ca76753d72d543e723a9",
+    "monthly_predictions.parquet": "140642f8a3a77e01fa91849cc09a222a96a33e4fba087f042686368ddf92313c",
+    "predictions.parquet": "ba735ac80515d000bba6249f7906682bf8b906fa2662af6337bb651c039424fa",
+    "segments.parquet": "c2e72eca3ac1b1cf2103a9cb74c71dc9123558e237517b4384ff98cd5bbfc512",
+    "organic_spend.parquet": "7f895bf2da80768c1f72af2147e1d1c74b3b00308522780365d908d24e62f34c",
+    "categories.csv": "8c9b26dc29439053d1b6426cc346070949b4ec761e60f1c865c0ac967f8a929d",
+    "offer_rules.json": "cda79a6d4ed507c1450a3c8f22570af997b4e84d8afd3b80ff9c03fb2d55e2e9"
+  }
+}

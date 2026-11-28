@@ -1,0 +1,39 @@
+{
+  "period": "2025-01..2025-09",
+  "n_observations": 303930,
+  "n_treated": 13658,
+  "profit_positive_cells": 10,
+  "profit_positive_significant_cells": 0,
+  "by_rate": [
+    {
+      "rate_pct": 1,
+      "uplift_pct": 28.17,
+      "profit_rub": -11.5
+    },
+    {
+      "rate_pct": 2,
+      "uplift_pct": 59.36,
+      "profit_rub": -28.03
+    },
+    {
+      "rate_pct": 3,
+      "uplift_pct": 81.81,
+      "profit_rub": -57.99
+    },
+    {
+      "rate_pct": 5,
+      "uplift_pct": 115.24,
+      "profit_rub": -136.27
+    },
+    {
+      "rate_pct": 7,
+      "uplift_pct": 170.36,
+      "profit_rub": -173.07
+    },
+    {
+      "rate_pct": 10,
+      "uplift_pct": 220.28,
+      "profit_rub": -303.85
+    }
+  ]
+}

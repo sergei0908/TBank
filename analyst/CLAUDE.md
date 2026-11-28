@@ -33,8 +33,8 @@ artifacts/analytics/
 | Панель, признаки, бюджетная база | `data/processed/*.parquet` (`python -m src.preprocessing --data hackathon_cashback`) | ML1 |
 | Сегменты и профили | `artifacts/segments.parquet`, `segment_profiles.parquet`, `segment_category_profiles.parquet` | ML1 |
 | Прогнозы | `artifacts/predictions.parquet`, `monthly_predictions.parquet`, `model_metrics.json` | ML2 |
-| Рекомендации, бюджет, submission | `artifacts/recommendations.parquet`, `selected_offers.parquet`, `budget_summary.json`, `submission.csv` | BE |
-| `data_v1/` | устарело, только для сверки | Analyst |
+| Снимок решений BE (один run_id) | реальный: `artifacts/manifest.json` → `snapshot_path`; демо: `artifacts/mock/decision/` (`python -m src.pipeline --mock`) | BE |
+| `artifacts/analytics/legacy_v1/` (бывший data_v1), `scripts/build_features_v1.py` | устарело, только для сверки | Analyst |
 
 Дашборд не читает `transactions.csv` при каждом запуске (CONTRACTS §13.1), только Parquet/JSON.
 
@@ -48,7 +48,9 @@ artifacts/analytics/
 - Не выдумывать метрики; нет данных — писать «не оценено».
 - Mock-данные маркировать `DEMO DATA — демонстрационные данные`; в финале mock запрещён.
 - `random_state = 42`.
-- Python у аналитика — 3.15 (CatBoost не ставится); дашборд: Streamlit + Plotly.
+- Python у аналитика — 3.15 (CatBoost не ставится); дашборд: Streamlit 1.67 + Plotly, `width="stretch"` вместо `use_container_width`.
+- Линтер: `ruff check .` и `ruff format --check .` (ruff 0.11.13, line-length 100, правила E4/E7/E9/F/I) — как в CI.
+- Дашборд: `streamlit run dashboard/app.py`; другой снимок — переменная `DASHBOARD_SNAPSHOT`.
 
 ## Git
 

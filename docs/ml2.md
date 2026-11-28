@@ -7,6 +7,7 @@
 После подготовки реальных артефактов ML1 из корня репозитория выполнить:
 
 ```powershell
+python -m scripts.audit_ml2
 python -m scripts.run_training
 python -m src.segmentation_handoff --predictions artifacts/user_predictions.parquet
 python -m src.pipeline --handoff artifacts/ml_handoff.json
@@ -14,6 +15,8 @@ python hackathon_cashback/check_submission.py submission.csv --data hackathon_ca
 ```
 
 `--baseline-only --bootstrap-draws 0` запускает предварительную интеграционную проверку с заранее заданными параметрами. Полный запуск сохраняет июльскую валидацию и holdout, переобучает выбранную модель по сентябрь включительно и использует 300 повторов клиентского бутстрэпа. `--batch-size` задаёт количество клиентов в одной пачке. Прогнозы записываются в Parquet по пачкам. Финальная проверка схем BE читает клиентский Parquet целиком.
+
+Аудит сохраняет полный JSON локально в `artifacts/ml2/ml2_audit.json` и обновляет краткий отчёт в [docs/ml2_audit.md](ml2_audit.md). Полный запуск сохраняет `artifacts/model_metrics.json` и `artifacts/backtest_results.parquet` рядом с прогнозами. Эти файлы генерируются из переданных артефактов ML1 и сверяются по SHA-256 в `ml_handoff.json`.
 
 На входе нужны `panel.parquet`, `user_features.parquet`, `organic_spend.parquet`, `segments.parquet` и официальные справочники. Из `user_features.parquet` берётся реестр клиентов. Предикторы строятся из транзакций 2024 года. Номинальная база `organic_spend.parquet` используется для ограничения бюджета при сравнении политик.
 

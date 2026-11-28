@@ -342,7 +342,7 @@ if __name__ == "__main__":
     result, body, ok = audit()
     result["status"] = "ok" if ok else "invalid"
     save(
-        "artifacts/analytics/ml2_audit.json",
+        "artifacts/ml2/ml2_audit.json",
         json.dumps(clean(result), ensure_ascii=False, allow_nan=False, indent=2),
     )
     save("docs/ml2_audit.md", "# Аудит ML2\n\n" + body)

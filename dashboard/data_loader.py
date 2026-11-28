@@ -120,6 +120,21 @@ def _load_extras(snap: Snapshot) -> dict:
             validation = _read_json(ARTIFACTS / "analytics" / "economics_validation.json")
             if validation:
                 extras["economics_validation"] = validation
+    gate_path = ARTIFACTS / "analytics" / "strategy_gate.parquet"
+    if gate_path.exists():
+        gate = pd.read_parquet(gate_path)
+        gate = gate[gate["run_id"] == snap.run_id]
+        if len(gate):
+            extras["strategy_gate"] = gate
+    periods_path = ARTIFACTS / "analytics" / "strategy_gate_periods.parquet"
+    if periods_path.exists():
+        periods = pd.read_parquet(periods_path)
+        periods = periods[periods["run_id"] == snap.run_id]
+        if len(periods):
+            extras["strategy_gate_periods"] = periods
+    walk = _read_json(ARTIFACTS / "analytics" / "walk_forward.json")
+    if walk:
+        extras["walk_forward"] = walk
     review = _read_json(ARTIFACTS / "analytics" / "model_review.json")
     if review and review.get("run_id") == snap.run_id:
         extras["model_review"] = review

@@ -46,6 +46,7 @@ ml:
 
 optimization:
   method: milp
+  time_limit_seconds: 30.0
   fallback: greedy
   objective_mode: profit
   lambda_client_value: 0.0

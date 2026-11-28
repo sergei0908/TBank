@@ -30,3 +30,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.py[cod]
+/artifacts/*.parquet
+/artifacts/*.json
+/artifacts/.publish.lock
+/artifacts/submission.csv
+/submission.csv
+/artifacts/incoming/
+/artifacts/handoffs/

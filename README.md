@@ -79,3 +79,30 @@ ruff check .
 ruff format --check .
 python -m unittest discover -s tests
 ```
+
+## Расчёт квартальной политики
+
+Демо одной командой: `make demo` или `docker compose run --rm batch python -m src.pipeline --mock`.
+Читать результаты следует по пути, который напечатал процесс. В каталоге снимка находятся
+сегменты, прогнозы для дашборда, кандидаты, рекомендации, клиентские назначения, бюджет и отчёт.
+Демофайл называется `preview.csv`. Путь к последнему демоснимку также указан в
+`artifacts/mock/decision/manifest.json` в поле `snapshot_path`.
+
+Для реального прогона:
+
+1. Получить панель, `organic_spend.parquet` и `segments.parquet` по [инструкции ML1](docs/ml1.md).
+2. Принять из **одного** запуска ML2 три файла рядом с входным манифестом: `user_predictions.parquet`,
+   `monthly_predictions.parquet`, `predictions.parquet`. Версия контракта — 1.1.0.
+   В манифесте из §14 CONTRACTS.md должны быть `is_mock: false`, идентификаторы запуска, модели и
+   сегментации, название выбранной модели (значение `model_name` в таблицах), отсечка истории
+   и месяцы прогноза. В `files` нужны фактические `rows` и `sha256` трёх таблиц и использованного
+   `segments.parquet`. Сегментацию можно передать рядом с прогнозами или оставить в `artifacts/`.
+   Файл бюджета читается из `paths.processed_data`. Пример структуры метаданных создаёт `make mock`.
+3. Выполнить `make decision HANDOFF=artifacts/incoming/manifest.json`. Без аргумента
+   поиск идёт по пути `artifacts/ml_handoff.json`, прогнозы ожидаются в `artifacts/`.
+   В Docker: `docker compose run --rm batch python -m src.pipeline --handoff artifacts/incoming/manifest.json --submission outputs/submission.csv`.
+4. После успешной проверки передать аналитику каталог снимка, лиду — его `submission.csv`
+   и `validation_report.json`. Для проверки целостности: `python scripts/validate_artifacts.py ПУТЬ_К_СНИМКУ/manifest.json`.
+   При локальном запуске копия файла для сдачи также сохраняется по `paths.submission`.
+
+Реальный запуск принимает готовые прогнозы. Для повторного расчёта оптимизации обучение не требуется.

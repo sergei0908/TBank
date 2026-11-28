@@ -103,7 +103,7 @@ def _load_extras(snap: Snapshot) -> dict:
     extras: dict = {}
     if snap.is_mock:
         return extras
-    for name in ("segment_profiles", "segment_category_profiles", "backtest_results"):
+    for name in ("segment_profiles", "segment_category_profiles"):
         file = ARTIFACTS / f"{name}.parquet"
         if file.exists():
             extras[name] = pd.read_parquet(file)
@@ -120,6 +120,9 @@ def _load_extras(snap: Snapshot) -> dict:
             validation = _read_json(ARTIFACTS / "analytics" / "economics_validation.json")
             if validation:
                 extras["economics_validation"] = validation
+    review = _read_json(ARTIFACTS / "analytics" / "model_review.json")
+    if review and review.get("run_id") == snap.run_id:
+        extras["model_review"] = review
     return extras
 
 

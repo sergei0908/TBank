@@ -81,7 +81,7 @@ def render(snap: Snapshot, flt: Filters) -> None:
             "conflict": "Сверка с историей",
         }
     table = recs[[c for c in columns if c in recs]].rename(columns=columns)
-    st.dataframe(table, hide_index=True, width="stretch")
+    st.dataframe(table.round(1), hide_index=True, width="stretch")
     if cross is not None:
         bad = cross[cross["conflict"]]
         if len(bad):

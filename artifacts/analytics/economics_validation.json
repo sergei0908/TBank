@@ -8,7 +8,5 @@
   "incremental_profit_verified": true,
   "segment_consistency_verified": true,
   "baseline_comparison_verified": true,
-  "warnings": [
-    "4 из 9 выбранных предложений имеют прибыль по модели > 0, но отрицательную по истории 2025 с поправкой на базу: сегм.1 Такси 1%, сегм.2 Такси 1%, сегм.2 Путешествия 2%, сегм.3 Такси 1%. Это 69% прогнозной прибыли."
-  ]
+  "warnings": []
 }

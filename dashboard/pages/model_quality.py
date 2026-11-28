@@ -33,6 +33,69 @@ ECON_CHECKS = {
 }
 
 
+REVIEW_CHECKS = {
+    "temporal_split_verified": "Временная валидация: обучение только на прошлом",
+    "metrics_reproduced_from_backtest": "Метрики пересчитаны из backtest и совпали",
+    "calibration_better_than_naive": "Калибровка uplift лучше Seasonal Naive",
+    "popularity_policy_worse_than_no_cashback": "Popularity Policy хуже «ничего не предлагать»",
+}
+
+MODEL_NAMES = {
+    "seasonal_naive": "Seasonal Naive",
+    "statistical_uplift": "Statistical Uplift",
+    "catboost_s_learner": "CatBoost S-Learner",
+    "popularity_policy": "Popularity Policy",
+    "no_cashback": "Ничего не предлагать",
+}
+
+
+def _render_model(metrics: dict) -> None:
+    selected = metrics.get("selected_model", "")
+    st.markdown(
+        f"Выбрана **{MODEL_NAMES.get(selected, selected)}**. Обучение "
+        f"{metrics.get('train_start')}…{metrics.get('train_end')}, валидация "
+        f"{metrics.get('validation_start')}, тест {metrics.get('test_start')}…"
+        f"{metrics.get('test_end')}."
+    )
+    holdout = metrics.get("holdout", {})
+    rows = []
+    for key, m in holdout.get("models", {}).items():
+        rows.append(
+            {
+                "Модель": MODEL_NAMES.get(key, key) + (" ✓" if key == selected else ""),
+                "MAE, ₽": round(m["mae_rub"]),
+                "RMSE, ₽": round(m["rmse_rub"]),
+                "WAPE, %": round(m["wape_pct"], 1),
+                "Смещение, ₽": round(m["bias_rub"]),
+                "Ошибка калибровки uplift, ₽": round(m["uplift_calibration_error_rub"]),
+            }
+        )
+    if rows:
+        st.caption("Точность на тесте (август–сентябрь 2025), клиент × категория × месяц")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    policies = holdout.get("policies", {})
+    rows = []
+    for key in ("statistical_uplift", "popularity_policy", "no_cashback"):
+        if key not in policies:
+            continue
+        p = policies[key]
+        ci = policies.get("vs_no_cashback", {}).get(key, {}).get("paired_95_ci_rub", [0, 0])
+        rows.append(
+            {
+                "Политика": MODEL_NAMES[key],
+                "Предложений": p["offer_count"],
+                "Номинал, ₽": round(p["nominal_cost_rub"]),
+                "Прибыль, ₽": round(p["profit_rub"]),
+                "95% ДИ, ₽": f"{ci[0]:,.0f} … {ci[1]:,.0f}".replace(",", " "),
+            }
+        )
+    if rows:
+        st.caption("Экономика политик на тесте (август–сентябрь 2025), факт по истории")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    if metrics.get("selection_reason"):
+        st.caption(f"Причина выбора (ML2): {metrics['selection_reason']}")
+
+
 def _status(value) -> str:
     return {True: "✅ да", False: "❌ нет"}.get(value, "— не проверено")
 
@@ -51,15 +114,23 @@ def render(snap: Snapshot, flt: Filters) -> None:
     else:
         st.info("В снимке нет validation_report.json.")
 
-    st.subheader("Модель")
+    st.subheader("Модель ML2")
     metrics = snap.extras.get("model_metrics")
     if metrics:
-        st.json(metrics)
+        _render_model(metrics)
     else:
         st.info("Метрики модели не оценены: model_metrics.json от ML2 отсутствует.")
-    backtest = snap.extras.get("backtest_results")
-    if backtest is not None:
-        st.dataframe(backtest, hide_index=True, width="stretch")
+
+    review = snap.extras.get("model_review")
+    if review:
+        st.subheader("Независимая проверка модели (T9)")
+        rows = [
+            {"Проверка": label, "Результат": _status(review.get(key))}
+            for key, label in REVIEW_CHECKS.items()
+        ]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        for warning in review.get("warnings", []):
+            st.warning(warning, icon="⚠️")
 
     st.subheader("Независимая проверка аналитика (T8)")
     econ = snap.extras.get("economics_validation")

@@ -8,6 +8,7 @@ __pycache__/
 /.idea/
 /artifacts/mock/
 /artifacts/runs/
+/artifacts/ml2/
 
 # Keep directory layout while generated data stays local.
 !/data/
@@ -41,3 +42,5 @@ __pycache__/
 # Local segmentation experiments.
 /artifacts/category_groups/
 /artifacts/segmentation_backtest/
+
+/artifacts/scenarios/

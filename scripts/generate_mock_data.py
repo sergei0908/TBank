@@ -143,7 +143,7 @@ def generate(folder: Path) -> Path:
     config = load_config()
     raw = ROOT / config["paths"]["raw_data"]
     periods = config["periods"]
-    cutoff = (date.fromisoformat(periods["history_end_exclusive"]) - timedelta(days=1)).isoformat()
+    cutoff = periods["history_end_exclusive"]
     months = pd.period_range(periods["forecast_start"], periods["forecast_end"], freq="M").astype(
         str
     )
@@ -208,7 +208,7 @@ def generate(folder: Path) -> Path:
             selected_model=MODEL,
             segmentation_id="demo_segments",
             random_state=config["project"]["random_state"],
-            history_end=cutoff,
+            history_end=(date.fromisoformat(cutoff) - timedelta(days=1)).isoformat(),
             forecast_start=months[0],
             forecast_end=months[-1],
             files=files,

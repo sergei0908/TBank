@@ -4,3 +4,5 @@ pyarrow==21.0.0
 scikit-learn==1.7.2
 PyYAML==6.0.3
 scipy==1.18.1
+streamlit==1.67.0
+plotly==7.2.0

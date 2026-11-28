@@ -1,0 +1,20 @@
+{
+  "benchmark": "optimizer",
+  "is_mock": true,
+  "fixture_id": "mock-aa9b1cb81079c266",
+  "platform": "Darwin",
+  "architecture": "arm64",
+  "python": "3.12.15",
+  "scipy": "1.18.1",
+  "n_candidates": 30,
+  "n_selected": 3,
+  "is_optimal": true,
+  "seconds": [
+    0.01149162498768419,
+    0.005614250083453953,
+    0.00502066605258733,
+    0.004834166960790753,
+    0.004718459094874561
+  ],
+  "median_seconds": 0.00502066605258733
+}

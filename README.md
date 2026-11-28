@@ -2,24 +2,41 @@
 
 Стартовый проект для командной репетиции. По умолчанию `train.py` генерирует синтетические данные и сравнивает частоту принятия по типу предложения с CatBoost на хронологической валидации.
 
-## Запуск в Docker
+## Развёртывание в Docker
 
-Откройте Docker Desktop и выполните в PowerShell из корня проекта:
+Проект запускается как пакетное задание. Команда по умолчанию запускает учебный CatBoost на синтетических данных и записывает `outputs/metrics.json` и `outputs/submission.csv`. Для генерации тестовых артефактов бэкенда используется отдельная команда.
 
-```powershell
-docker version
-docker build -t hack-ml .
-docker run --rm --network none --mount "type=bind,source=$($PWD.Path),target=/work" hack-ml python train.py
+Из корня проекта с Docker Desktop или Docker Engine и Compose выполните на macOS/Linux:
+
+```sh
+mkdir -p outputs artifacts
+export TBANK_UID=$(id -u) TBANK_GID=$(id -g) TBANK_REVISION=$(git rev-parse HEAD)
+docker compose build
+docker compose run --rm batch
+docker compose run --rm batch python scripts/generate_mock_data.py
+docker compose run --rm batch python -m unittest discover -s tests
 ```
 
-Если `docker version` не показывает секцию `Server`, дождитесь запуска Docker Desktop и проверьте **Settings → General → Use the WSL 2 based engine**. Сборка скачивает Python и пакеты. После сборки учебный запуск работает без сети.
+В PowerShell перед командами `docker compose` создайте каталоги через `New-Item -ItemType Directory -Force outputs, artifacts` и задайте `$env:TBANK_REVISION = git rev-parse HEAD`. Compose подключает `hackathon_cashback/` только для чтения. В образ входят код и зависимости. Выходные файлы сохраняются на хосте, контейнер выполняет расчёт без сети.
 
-Скрипт создаёт два файла в `outputs/`:
+## CI и доставка релиза
 
-- `metrics.json` с ROC-AUC, average precision и log loss для бейзлайна и CatBoost на одном сплите.
-- `submission.csv` с учебными прогнозами на валидации. Формат сдачи и тестовый набор определят организаторы на брифе.
+GitHub Actions проверяет Ruff, собирает Linux-образ, запускает тесты контрактов и учебный расчёт при push и pull request. Запуск доступен также из вкладки Actions. Локальная проверка стиля:
 
-На macOS и Linux подставьте `${PWD}` вместо `$($PWD.Path)` в параметр `source`.
+```sh
+python -m pip install -r requirements-dev.txt
+ruff check .
+```
+
+Отправка релизного тега вида `v1.2.3` запускает публикацию проверенного образа в GitHub Container Registry. Для публикации репозиторий должен разрешать workflows записывать пакеты. Образ CI собирается для Linux/amd64. На целевом хосте используйте checkout того же тега, подготовьте каталоги и переменные UID/GID как выше, затем укажите опубликованную версию:
+
+```sh
+export TBANK_IMAGE=ghcr.io/sergei0908/tbank:v1.2.3
+docker compose pull batch
+docker compose run --rm --no-build batch
+```
+
+Для приватного пакета предварительно выполните `docker login ghcr.io` с доступом на чтение. Для отката выберите предыдущий опубликованный тег и повторите pull/run с соответствующей версией Compose. На ARM-хосте можно собрать нативный образ из того же тега командой `docker compose build` с локальным именем образа.
 
 ## Запуск без Docker
 
@@ -39,3 +56,26 @@ uv run --no-project --python 3.12 --with-requirements requirements.txt python tr
 2. На двух ноутбуках соберите образ и из свежего клона получите одинаковые файлы на синтетических данных. Папки `data/` и `outputs/` исключены из Git.
 3. Разберите результат. Аналитик объясняет, почему сплит соответствует прогнозу будущих откликов. ML-специалист сравнивает модели, разработчик сверяет поля CSV, а капитан находит два вопроса к ментору.
 4. После брифа зафиксируйте, что прогнозировать, какие поля доступны в момент показа, как считать метрику и что сдавать. По этим требованиям замените схему, сплит и формат результата в учебном шаблоне.
+
+## Тестовые данные для бэкенда
+
+Из корня проекта в окружении с pandas и pyarrow выполните:
+
+```sh
+python scripts/generate_mock_data.py
+python -m unittest discover -s tests
+```
+
+Генератор пишет в журнал путь и идентификатор тестового запуска. Артефакты находятся в `artifacts/mock/`, их контрольные суммы и флаг `is_mock` — в `manifest.json`. Основные интерфейсы описаны в CONTRACTS.md 1.1.0. Команды запуска реальной подготовки данных и сегментации приведены в [инструкции ML1](docs/ml1.md).
+
+## Работа с кодом бэкенда
+
+Настройки проекта находятся в `configs/config.yaml`. Загрузчик сверяет горизонт прогноза с официальными правилами. Публичные функции сопровождаются аннотациями типов и docstring, запуск команд — сообщениями стандартного logging. Обоснования архитектурных решений храним в [docs/adr](docs/adr/003-segment-optimization.md). Для коммитов используем Conventional Commits.
+
+Перед PR запустите те же проверки, что и CI:
+
+```sh
+ruff check .
+ruff format --check .
+python -m unittest discover -s tests
+```

@@ -20,3 +20,10 @@ __pycache__/
 !/artifacts/mock/.gitkeep
 /artifacts/models/*
 !/artifacts/models/.gitkeep
+/artifacts/*.parquet
+/artifacts/*.json
+/artifacts/.publish.lock
+/artifacts/submission.csv
+/submission.csv
+/artifacts/incoming/
+/artifacts/handoffs/

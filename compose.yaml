@@ -9,5 +9,6 @@ services:
     network_mode: none
     volumes:
       - ./hackathon_cashback:/work/hackathon_cashback:ro
+      - ./data/processed:/work/data/processed:ro
       - ./outputs:/work/outputs
       - ./artifacts:/work/artifacts

@@ -1,6 +1,6 @@
-# data_v1 — данные для ML (аналитик, v1)
+# artifacts/analytics/legacy_v1 — данные для ML (аналитик, v1)
 
-Собрано скриптом `analyst/build_features_v1.py` (запуск из папки проекта: `python analyst/build_features_v1.py`).
+Собрано скриптом `scripts/build_features_v1.py` (запуск из папки проекта: `python scripts/build_features_v1.py`).
 
 ## Чистка
 - удалены операции с ошибкой (`error` не пустой) — 47 092 (1,6%), нулевые суммы — 2 366, дубликаты — 2;

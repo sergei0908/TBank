@@ -8,10 +8,8 @@ RUN apt-get update \
 
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
-COPY train.py .
 COPY configs/ configs/
 COPY src/ src/
-COPY analyst/ analyst/
 COPY scripts/ scripts/
 COPY tests/ tests/
 ARG GIT_COMMIT=local-unversioned
@@ -19,7 +17,7 @@ ENV TBANK_REVISION=${GIT_COMMIT}
 LABEL org.opencontainers.image.revision=${GIT_COMMIT}
 
 RUN useradd --create-home --uid 10001 runner \
-    && mkdir -p outputs artifacts/runs data_v1 \
-    && chown -R runner:runner outputs artifacts data_v1
+    && mkdir -p outputs artifacts/runs artifacts/analytics/legacy_v1 \
+    && chown -R runner:runner outputs artifacts
 USER runner
-CMD ["python", "train.py"]
+CMD ["python", "scripts/train_practice.py"]

@@ -20,3 +20,13 @@ __pycache__/
 !/artifacts/mock/.gitkeep
 /artifacts/models/*
 !/artifacts/models/.gitkeep
+
+# Local generated artifacts and caches
+/artifacts/*.parquet
+/artifacts/*.json
+/artifacts/*.cbm
+/artifacts/analytics/legacy_v1/*
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+*.py[cod]

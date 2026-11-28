@@ -1,7 +1,8 @@
 """Segment clients by their spending mix across cashback category groups."""
+
 import argparse
-from dataclasses import asdict, dataclass
 import json
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
@@ -34,21 +35,31 @@ def make_category_groups(categories: pd.DataFrame) -> dict[str, list[int]]:
     eligible = categories.loc[categories["eligible"]]
     ids_by_slug = eligible.set_index("slug")["category_id"]
     configured = [slug for members in CATEGORY_GROUPS.values() for slug in members]
-    if (not ids_by_slug.index.is_unique or len(configured) != len(set(configured))
-            or set(ids_by_slug.index) != set(configured)):
+    if (
+        not ids_by_slug.index.is_unique
+        or len(configured) != len(set(configured))
+        or set(ids_by_slug.index) != set(configured)
+    ):
         raise ValueError("Each eligible category slug must belong to exactly one configured group")
-    return {name: [int(ids_by_slug[slug]) for slug in slugs]
-            for name, slugs in CATEGORY_GROUPS.items()}
+    return {
+        name: [int(ids_by_slug[slug]) for slug in slugs] for name, slugs in CATEGORY_GROUPS.items()
+    }
 
 
 def _group_shares(features: pd.DataFrame, groups: dict[str, list[int]]) -> pd.DataFrame:
-    columns = {name: [f"category_{category}_share" for category in members]
-               for name, members in groups.items()}
-    values = features[[column for members in columns.values() for column in members]].to_numpy(dtype=float)
+    columns = {
+        name: [f"category_{category}_share" for category in members]
+        for name, members in groups.items()
+    }
+    values = features[[column for members in columns.values() for column in members]].to_numpy(
+        dtype=float
+    )
     if not np.isfinite(values).all() or (values < 0).any():
         raise ValueError("Category shares must be finite and nonnegative")
-    shares = pd.DataFrame({name: features[members].sum(axis=1)
-                           for name, members in columns.items()}, index=features.index)
+    shares = pd.DataFrame(
+        {name: features[members].sum(axis=1) for name, members in columns.items()},
+        index=features.index,
+    )
     return shares.div(shares.sum(axis=1).replace(0, np.nan), axis=0).fillna(0)
 
 
@@ -77,13 +88,15 @@ class CategorySegmentModel:
             closest = pairwise_distances_argmin(x, centers)
             ids[has_spend] = np.asarray(self.segment_ids, dtype=np.int32)[closest]
             names[has_spend] = np.asarray(self.segment_names, dtype=object)[closest]
-        return pd.DataFrame({
-            "user_id": features["user_id"].to_numpy(dtype=np.int32),
-            "segment_id": ids,
-            "segment_name": pd.array(names, dtype="string"),
-            "bank_segment": pd.array(features["bank_segment"], dtype="string"),
-            "is_cold_start": ~has_spend,
-        })
+        return pd.DataFrame(
+            {
+                "user_id": features["user_id"].to_numpy(dtype=np.int32),
+                "segment_id": ids,
+                "segment_name": pd.array(names, dtype="string"),
+                "bank_segment": pd.array(features["bank_segment"], dtype="string"),
+                "is_cold_start": ~has_spend,
+            }
+        )
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -102,7 +115,9 @@ def _fit(x: np.ndarray, k: int, seed: int) -> KMeans:
 
 
 def _half_year_score(
-    half_shares: tuple[pd.DataFrame, pd.DataFrame] | None, k: int, seed: int,
+    half_shares: tuple[pd.DataFrame, pd.DataFrame] | None,
+    k: int,
+    seed: int,
 ) -> tuple[float | None, int]:
     if half_shares is None:
         return None, 0
@@ -112,7 +127,9 @@ def _half_year_score(
         return None, len(common)
     left_labels = pd.Series(_fit(np.sqrt(left.to_numpy()), k, seed).labels_, index=left.index)
     right_labels = pd.Series(_fit(np.sqrt(right.to_numpy()), k, seed).labels_, index=right.index)
-    return float(adjusted_rand_score(left_labels.loc[common], right_labels.loc[common])), len(common)
+    return float(adjusted_rand_score(left_labels.loc[common], right_labels.loc[common])), len(
+        common
+    )
 
 
 def fit_category_segments(
@@ -129,8 +146,12 @@ def fit_category_segments(
     shares = _group_shares(features.set_index("user_id", verify_integrity=True), groups)
     shares = shares.loc[shares.sum(axis=1).gt(0)].sort_index()
     half_shares = (
-        tuple(_group_shares(frame.set_index("user_id", verify_integrity=True), groups)
-              for frame in half_year_features) if half_year_features is not None else None
+        tuple(
+            _group_shares(frame.set_index("user_id", verify_integrity=True), groups)
+            for frame in half_year_features
+        )
+        if half_year_features is not None
+        else None
     )
     x = np.sqrt(shares.to_numpy())
     alternatives = []
@@ -140,26 +161,40 @@ def fit_category_segments(
             if not 1 < k < len(x):
                 continue
             model = _fit(x, k, seed)
-            seed_ari = min(adjusted_rand_score(model.labels_, _fit(x, k, alt).labels_)
-                           for alt in (seed + 1, seed + 2))
+            seed_ari = min(
+                adjusted_rand_score(model.labels_, _fit(x, k, alt).labels_)
+                for alt in (seed + 1, seed + 2)
+            )
             temporal_ari, common = _half_year_score(half_shares, k, seed)
             metric = clustering_quality(
-                x, model.labels_, "category_groups", k=k, seed_ari=float(seed_ari),
-                temporal_ari=temporal_ari, temporal_n_common=common,
+                x,
+                model.labels_,
+                "category_groups",
+                k=k,
+                seed_ari=float(seed_ari),
+                temporal_ari=temporal_ari,
+                temporal_n_common=common,
             )
             alternatives.append(metric)
-            if (metric["n_segments_with_history"] == k and metric["min_group_size"] >= min_group_size
-                    and seed_ari >= 0.75 and metric["silhouette_score"] is not None):
+            if (
+                metric["n_segments_with_history"] == k
+                and metric["min_group_size"] >= min_group_size
+                and seed_ari >= 0.75
+                and metric["silhouette_score"] is not None
+            ):
                 accepted.append((metric, model))
     if not accepted:
-        raise ValueError("No category clusters meet the minimum size and seed stability constraints")
+        raise ValueError(
+            "No category clusters meet the minimum size and seed stability constraints"
+        )
 
     best_silhouette = max(metric["silhouette_score"] for metric, _ in accepted)
     selected, fitted = max(
         (fit for fit in accepted if fit[0]["silhouette_score"] >= best_silhouette - 0.02),
         key=lambda fit: (
             fit[0]["temporal_ari"] if fit[0]["temporal_ari"] is not None else -1,
-            fit[0]["silhouette_score"], -fit[0]["k"],
+            fit[0]["silhouette_score"],
+            -fit[0]["k"],
         ),
     )
     # Label clusters by which spend groups over-index against the active population.
@@ -169,7 +204,9 @@ def fit_category_segments(
     for cluster, lift in (cluster_average - average).iterrows():
         ranked = lift.sort_values(ascending=False, kind="stable")
         primary, secondary = ranked.index[:2]
-        named.append((list(groups).index(primary), -ranked.iloc[0], int(cluster), primary, secondary))
+        named.append(
+            (list(groups).index(primary), -ranked.iloc[0], int(cluster), primary, secondary)
+        )
     segment_ids = [0] * fitted.n_clusters
     segment_names = [""] * fitted.n_clusters
     used_names = set()
@@ -181,19 +218,33 @@ def fit_category_segments(
         segment_ids[cluster] = segment_id
         segment_names[cluster] = name
     model = CategorySegmentModel(
-        MODEL_VERSION, groups, fitted.cluster_centers_.tolist(), segment_ids,
-        segment_names, FEATURE_CUTOFF, seed,
+        MODEL_VERSION,
+        groups,
+        fitted.cluster_centers_.tolist(),
+        segment_ids,
+        segment_names,
+        FEATURE_CUTOFF,
+        seed,
     )
     assigned = model.assign(features)
     metrics = {
         "selected_method": "category_groups",
         "n_segments": int(assigned["segment_id"].nunique()),
         "random_state": seed,
-        "feature_period_start": "2024-01", "feature_period_end": "2024-12",
-        **{key: selected[key] for key in (
-            "k", "silhouette_score", "davies_bouldin_score", "calinski_harabasz_score",
-            "seed_ari", "temporal_ari", "temporal_n_common",
-        )},
+        "feature_period_start": "2024-01",
+        "feature_period_end": "2024-12",
+        **{
+            key: selected[key]
+            for key in (
+                "k",
+                "silhouette_score",
+                "davies_bouldin_score",
+                "calinski_harabasz_score",
+                "seed_ari",
+                "temporal_ari",
+                "temporal_n_common",
+            )
+        },
         "n_cold_start": int(assigned["is_cold_start"].sum()),
         "min_group_size": min_group_size,
         "alternatives": alternatives,
@@ -203,26 +254,34 @@ def fit_category_segments(
 
 
 def group_profiles(
-    category_profiles: pd.DataFrame, groups: dict[str, list[int]],
+    category_profiles: pd.DataFrame,
+    groups: dict[str, list[int]],
 ) -> pd.DataFrame:
     """Return actual 2024 ruble shares per group, relative to eligible spend."""
     membership = {category: name for name, categories in groups.items() for category in categories}
-    source = category_profiles.assign(category_group=category_profiles["category_id"].map(membership))
+    source = category_profiles.assign(
+        category_group=category_profiles["category_id"].map(membership)
+    )
     profile = source.groupby(["segment_id", "category_group"], as_index=False).agg(
         spend_2024_rub=("total_spend_2024_rub", "sum"),
     )
     totals = profile.groupby("segment_id")["spend_2024_rub"].transform("sum")
-    profile["eligible_spend_share"] = profile["spend_2024_rub"].div(totals.replace(0, np.nan)).fillna(0)
+    profile["eligible_spend_share"] = (
+        profile["spend_2024_rub"].div(totals.replace(0, np.nan)).fillna(0)
+    )
     population = profile.groupby("category_group")["spend_2024_rub"].sum()
     profile["population_spend_share"] = profile["category_group"].map(population / population.sum())
-    profile["share_difference"] = profile["eligible_spend_share"] - profile["population_spend_share"]
+    profile["share_difference"] = (
+        profile["eligible_spend_share"] - profile["population_spend_share"]
+    )
     profile.loc[totals.eq(0), "share_difference"] = np.nan
     return profile.astype({"category_group": "string", "segment_id": "int32"})
 
 
 def _write_json(path: Path, payload: dict) -> None:
-    path.write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
-                    encoding="utf-8")
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def main() -> None:
@@ -247,15 +306,19 @@ def main() -> None:
     users, categories = read_dimensions(args.data)
     panel = pd.read_parquet(args.processed / "panel.parquet")
     features = build_features(panel, users, FEATURE_CUTOFF)
-    halves = (build_features(panel, users, "2024-07"),
-              build_features(panel, users, FEATURE_CUTOFF, start_month="2024-07"))
+    halves = (
+        build_features(panel, users, "2024-07"),
+        build_features(panel, users, FEATURE_CUTOFF, start_month="2024-07"),
+    )
     model, metrics = fit_category_segments(features, categories, half_year_features=halves)
     segments = model.assign(features)
     profiles, category_profiles = build_profiles(panel, features, segments, categories)
     grouped = group_profiles(category_profiles, model.category_groups)
     for segment_id, rows in grouped.loc[grouped["share_difference"].gt(0)].groupby("segment_id"):
         top = rows.nlargest(3, "share_difference")
-        text = ", ".join(f"{r.category_group} ({r.eligible_spend_share:.1%})" for r in top.itertuples())
+        text = ", ".join(
+            f"{r.category_group} ({r.eligible_spend_share:.1%})" for r in top.itertuples()
+        )
         profiles.loc[profiles["segment_id"].eq(segment_id), "segment_description"] = (
             f"Группы категорий, доля которых выше относительно общей структуры трат: {text}"
         )
@@ -263,9 +326,12 @@ def main() -> None:
         "У клиентов группы нет успешных покупок в доступных для кешбэка категориях за 2024 год."
     )
     args.artifacts.mkdir(parents=True, exist_ok=True)
-    for name, frame in (("segments", segments), ("segment_profiles", profiles),
-                        ("segment_category_profiles", category_profiles),
-                        ("segment_category_group_profiles", grouped)):
+    for name, frame in (
+        ("segments", segments),
+        ("segment_profiles", profiles),
+        ("segment_category_profiles", category_profiles),
+        ("segment_category_group_profiles", grouped),
+    ):
         frame.to_parquet(args.artifacts / f"{name}.parquet", index=False)
     model.save(args.artifacts / "models" / "category_segments.json")
     _write_json(args.artifacts / "segmentation_metrics.json", metrics)

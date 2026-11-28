@@ -132,6 +132,42 @@ def render(snap: Snapshot, flt: Filters) -> None:
         for warning in review.get("warnings", []):
             st.warning(warning, icon="⚠️")
 
+    gate = snap.extras.get("strategy_gate")
+    if gate is not None:
+        st.subheader("Предложения по истории 2025 (T12)")
+        st.caption(
+            "Та же стратегия на фактических эффектах кампаний 2025: слои «активен / неактивен "
+            "в категории» взвешены их долями в сегменте."
+        )
+        view = gate[
+            [
+                "segment_id",
+                "category_name",
+                "rate_pct",
+                "n_clients",
+                "active_share",
+                "model_profit_rub",
+                "hist_profit_rub",
+                "hist_profit_low_rub",
+                "hist_profit_high_rub",
+                "verdict",
+            ]
+        ].rename(
+            columns={
+                "segment_id": "Сегмент",
+                "category_name": "Категория",
+                "rate_pct": "Ставка, %",
+                "n_clients": "Клиентов",
+                "active_share": "Активны в категории",
+                "model_profit_rub": "Прогноз, ₽",
+                "hist_profit_rub": "История, ₽",
+                "hist_profit_low_rub": "ДИ от, ₽",
+                "hist_profit_high_rub": "ДИ до, ₽",
+                "verdict": "Вердикт",
+            }
+        )
+        st.dataframe(view.round(2), hide_index=True, width="stretch")
+
     st.subheader("Независимая проверка аналитика (T8)")
     econ = snap.extras.get("economics_validation")
     if econ:

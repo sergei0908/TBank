@@ -113,6 +113,28 @@ def offer_support(snapshot: Path, support: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def policy_note(metrics: dict) -> str:
+    test = metrics["holdout"]["policies"]
+    if all(test[m]["offer_count"] == 0 for m in MODELS):
+        text = (
+            "В июле и в августе–сентябре все три оптимизированные политики не выбрали ни одного "
+            "предложения: при обучении на неполной истории выгодных поддержанных сценариев нет."
+        )
+    else:
+        cmp = test.get("catboost_vs_statistical", {})
+        ci = cmp.get("paired_95_ci_rub", [0, 0])
+        text = (
+            f"Парное сравнение CatBoost и Statistical Uplift на общей исторической области "
+            f"(авг–сен): разница {fmt(cmp.get('delta_vs_behavior_rub', 0))} ₽, 95% ДИ "
+            f"{fmt(ci[0])} … {fmt(ci[1])} ₽ — "
+            + ("преимущество не доказано." if ci[0] <= 0 <= ci[1] else "разница значима.")
+        )
+    return (
+        text + " Popularity Policy (популярные категории на весь бюджет) теряет деньги "
+        "на обоих периодах."
+    )
+
+
 def chart_residuals(bt_test: pd.DataFrame, path: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
     width = 0.38
@@ -329,9 +351,7 @@ def main() -> None:
         )
     lines += [
         "",
-        "В июле и в августе–сентябре все три оптимизированные политики не выбрали ни одного "
-        "предложения: при обучении на неполной истории выгодных и поддержанных сценариев нет. "
-        "Popularity Policy (топ категорий на весь бюджет) теряет деньги на обоих периодах.",
+        policy_note(metrics),
         "",
         "## 4. Выбранные предложения и их историческая поддержка",
         "",

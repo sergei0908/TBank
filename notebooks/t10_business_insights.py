@@ -67,6 +67,7 @@ def load(art: Path, processed: Path, raw: Path) -> dict:
         "dq": js(an / "data_quality_findings.json"),
         "econ": js(an / "economics_validation.json"),
         "review": js(an / "model_review.json"),
+        "gate": js(an / "strategy_gate.json"),
         "rate": pd.read_parquet(an / "campaign_effect_rate.parquet"),
         "cat_rate": pd.read_parquet(an / "campaign_effect_category_rate.parquet"),
         "balance": pd.read_parquet(an / "campaign_balance.parquet"),
@@ -297,38 +298,48 @@ def build(d: dict, files: dict) -> str:
             )
         else:
             review = d.get("review", {})
-            offers = "; ".join(
-                f"{r.category_name} {r.rate_pct}% для сегмента {r.segment_id}: модель "
-                f"{r.model_profit_per_client_month_rub:.1f} ₽, история 2025 с поправкой "
-                f"{r.hist_profit_adjusted_rub:.1f} ₽ на клиента в месяц "
-                f"({fmt(r.hist_n_treated)} назначений)"
-                for r in cross.itertuples()
+            run_id = review.get("run_id")
+            gate = next(
+                (x for x in d.get("gate", {}).get("snapshots", []) if x["run_id"] == run_id), {}
+            )
+            cats_txt = ", ".join(
+                f"{name} {'/'.join(f'{x}%' for x in sorted(g['rate_pct'].unique()))}"
+                for name, g in cross.groupby("category_name", sort=False)
             )
             pop = review.get("popularity_holdout_profit_rub")
+            hist_txt = (
+                f" Та же стратегия на эффектах кампаний 2025 даёт {fmt(gate['hist_profit_rub'])} ₽ "
+                f"(95% ДИ {fmt(gate['hist_profit_low_rub'])} … "
+                f"{fmt(gate['hist_profit_high_rub'])} ₽) при прогнозе "
+                f"{fmt(gate['model_profit_rub'])} ₽."
+                if gate
+                else ""
+            )
             pop_text = (
-                f" Для сравнения: раздача всего бюджета по популярным категориям на "
-                f"август–сентябрь 2025 дала {fmt(pop)} ₽."
+                f" Раздача всего бюджета по популярным категориям на август–сентябрь 2025 "
+                f"дала {fmt(pop)} ₽."
                 if pop is not None
                 else ""
             )
             out.append(
                 insight(
                     7,
-                    "Финальная стратегия осторожная: только предложения, подтверждённые историей",
+                    "Финальная стратегия подтверждена историей: прибыль по фактам 2025 "
+                    "близка к прогнозу",
                     "Выбранные предложения окупаются не только в прогнозе, но и на истории 2025.",
                     "Снимок решений BE, прогнозы и backtest ML2, история кампаний 2025.",
-                    "Независимый пересчёт экономики (T8), проверка модели (T9), сверка каждого "
-                    "предложения с историей.",
-                    f"Бюджет {fmt(econ.get('independent_budget_rub', 0))} ₽, все проверки T8 и "
-                    f"T9 пройдены, конфликтов с историей нет. Выбрано предложений: "
-                    f"{len(cross)}. {offers}. Такси 1% и путешествия 2% исключены как "
-                    f"неподтверждённые.{pop_text}",
-                    "Кешбэк в среднем убыточен, поэтому банк берёт небольшую подтверждённую "
-                    "прибыль вместо риска крупного убытка. Неиспользованный бюджет — резерв для "
-                    "контролируемого теста новых ставок.",
-                    f"Эффект для сегмента взят из пула сегментов той же категории и ставки "
-                    f"(предложений с пулом: {review.get('selected_offers_pooled', '—')}); "
-                    "интервал прогнозной прибыли включает ноль.",
+                    "Независимый пересчёт экономики (T8), проверка модели (T9), ворота по истории "
+                    "по слоям активности клиентов (T12).",
+                    f"Бюджет {fmt(econ.get('independent_budget_rub', 0))} ₽, проверки T8 и T9 "
+                    f"пройдены, конфликтов с историей нет. {len(cross)} предложений в "
+                    f"{cross['segment_id'].nunique()} сегментах: {cats_txt}.{hist_txt} "
+                    f"Такси и путешествия исключены как неподтверждённые.{pop_text}",
+                    "Банк платит повышенный кешбэк только там, где клиенты уже тратят и где "
+                    "1–2% окупаются приростом. Неиспользованный бюджет — резерв: тратить его "
+                    "на неподтверждённые категории значит терять деньги.",
+                    f"Для {review.get('selected_offers_pooled', '—')} предложений эффект взят "
+                    "из пула сегментов той же категории и ставки; исторические интервалы "
+                    "занижены (повторы клиентов не учтены); исходы Q4 скрыты.",
                 )
             )
     out.append(

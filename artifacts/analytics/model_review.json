@@ -1,24 +1,26 @@
 {
-  "run_id": "decision-bf53cf53bb7ed4aa",
-  "ml2_run_id": "ml2-f5594c456523da76",
+  "run_id": "decision-028032ee7d143a3b",
+  "ml2_run_id": "ml2-a07a47a71d4e2cfa",
   "selected_model": "statistical_uplift",
   "temporal_split_verified": true,
   "methods_compared": 3,
   "metrics_reproduced_from_backtest": true,
   "calibration_better_than_naive": true,
-  "optimized_policies_equal_no_cashback_on_holdout": true,
+  "optimized_policies_equal_no_cashback_on_holdout": false,
   "popularity_policy_worse_than_no_cashback": true,
-  "popularity_holdout_profit_rub": -106110.1,
+  "popularity_holdout_profit_rub": -127325.81,
   "popularity_holdout_ci_rub": [
-    -183315.43,
-    -26862.46
+    -205123.31,
+    -61802.13
   ],
-  "selected_offers_pooled": 1,
-  "selected_offers_total": 1,
+  "selected_offers_pooled": 3,
+  "selected_offers_total": 9,
   "warnings": [
     "Сегмент 2, Рестораны и бары 1%: в самом сегменте 7 клиентов с назначением — эффект 803 ₽/мес взят из пула сегментов той же категории, ставки и слоя активности (вес локальной оценки 0.00).",
+    "Сегмент 2, Дом и ремонт 1%: в самом сегменте 8 клиентов с назначением — эффект 607 ₽/мес взят из пула сегментов той же категории, ставки и слоя активности (вес локальной оценки 0.00).",
+    "Сегмент 2, Красота и уход 1%: в самом сегменте 7 клиентов с назначением — эффект 220 ₽/мес взят из пула сегментов той же категории, ставки и слоя активности (вес локальной оценки 0.00).",
     "Точечный прогноз слабый у всех моделей: WAPE ≈ 59–60%, разница MAE между моделями 15 ₽. Выбор модели держится на калибровке uplift и экономике, а не на MAE.",
     "У клиентов с назначением Statistical Uplift занижает траты на 380 ₽ (Seasonal Naive — на 1 499 ₽): эффект кешбэка оценён консервативно.",
-    "docs/model_card.md не совпадает с model_metrics.json: Popularity Policy на авг–сен по метрикам -106 110 ₽ при покрытии 22.3%; в карточке другое число — обновить карточку."
+    "docs/model_card.md не совпадает с model_metrics.json: Popularity Policy на авг–сен по метрикам -127 326 ₽ при покрытии 34.8%; в карточке другое число — обновить карточку."
   ]
 }

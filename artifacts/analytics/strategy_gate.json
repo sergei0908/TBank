@@ -1,0 +1,51 @@
+{
+  "recommended_run_id": "decision-028032ee7d143a3b",
+  "rule": "проходит: оценка по истории > 0 и нет предложений «убыточно» или «конфликт»; из прошедших — максимум нижней границы 95% ДИ",
+  "screened_run_id": "decision-028032ee7d143a3b",
+  "screened_candidates": 22,
+  "excluded_candidates": 3,
+  "snapshots": [
+    {
+      "run_id": "decision-bf53cf53bb7ed4aa",
+      "ml2_run_id": "ml2-f5594c456523da76",
+      "n_offers": 1,
+      "n_clients": 166,
+      "nominal_cost_rub": 6860.9886,
+      "model_profit_rub": 3239.3183111455,
+      "hist_profit_rub": 2638.6930543048,
+      "hist_profit_low_rub": -1017.9465046628,
+      "hist_profit_high_rub": 6295.3326132724,
+      "n_bad_offers": 0,
+      "bad_offers": "",
+      "gate_passed": true
+    },
+    {
+      "run_id": "decision-76db516ce5196a6d",
+      "ml2_run_id": "ml2-local-e4d65add18fac5b9",
+      "n_offers": 9,
+      "n_clients": 1518,
+      "nominal_cost_rub": 141834.275875,
+      "model_profit_rub": 288662.3793835588,
+      "hist_profit_rub": 34988.3859312253,
+      "hist_profit_low_rub": -44348.1070239134,
+      "hist_profit_high_rub": 114324.878886364,
+      "n_bad_offers": 4,
+      "bad_offers": "сегм.1 Такси 1%; сегм.2 Такси 1%; сегм.2 Путешествия 2%; сегм.3 Такси 1%",
+      "gate_passed": false
+    },
+    {
+      "run_id": "decision-028032ee7d143a3b",
+      "ml2_run_id": "ml2-a07a47a71d4e2cfa",
+      "n_offers": 9,
+      "n_clients": 1518,
+      "nominal_cost_rub": 111401.526225,
+      "model_profit_rub": 103144.9053742434,
+      "hist_profit_rub": 97886.2544341567,
+      "hist_profit_low_rub": 24477.3417427916,
+      "hist_profit_high_rub": 171295.1671255218,
+      "n_bad_offers": 0,
+      "bad_offers": "",
+      "gate_passed": true
+    }
+  ]
+}

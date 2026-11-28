@@ -10,6 +10,7 @@ import pandas as pd
 from .category_segmentation import group_profiles, make_category_groups
 from .config import load_config
 from .preprocessing import read_dimensions
+from .segmentation import MODEL_FILE, BehavioralSegmentModel
 
 MIN_LOCAL_TREATED = 20
 MIN_LOCAL_CONTROLS = 20
@@ -261,6 +262,16 @@ def main() -> None:
         periods["train_end"],
     )
     grouped = group_profiles(category_profiles, make_category_groups(categories))
+    model_path = paths["models"] / MODEL_FILE
+    replayed_rows = None
+    if model_path.is_file():
+        model = BehavioralSegmentModel.load(model_path)
+        replayed = model.assign(pd.read_parquet(processed / "user_features.parquet"))
+        pd.testing.assert_frame_equal(
+            replayed.sort_values("user_id").reset_index(drop=True),
+            segments.sort_values("user_id").reset_index(drop=True),
+        )
+        replayed_rows = len(replayed)
     forecast_rows = (
         validate_forecasts(
             pd.read_parquet(args.predictions),
@@ -291,6 +302,7 @@ def main() -> None:
             * rules["evaluation_horizon_months"]
         ),
         "n_checked_ml2_forecasts": forecast_rows,
+        "n_verified_saved_model_assignments": replayed_rows,
         "min_local_treated": MIN_LOCAL_TREATED,
         "min_local_controls": MIN_LOCAL_CONTROLS,
         "segments": _summary(segments, profiles, grouped, candidates),

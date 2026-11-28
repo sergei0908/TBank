@@ -65,6 +65,40 @@ class SegmentationHandoffTests(unittest.TestCase):
         self.assertEqual(interesting["n_train_treated"], 1)
         self.assertEqual(interesting["n_train_control"], 1)
         self.assertFalse(interesting["has_local_support"])
+        self.assertEqual(interesting["n_pooled_treated"], 1)
+        self.assertEqual(interesting["support_hint"], "insufficient")
+
+        pooled_panel = pd.concat(
+            [
+                panel,
+                pd.DataFrame(
+                    {
+                        "user_id": range(100, 140),
+                        "month": ["2025-02"] * 40,
+                        "category_id": [2] * 40,
+                        "rate_pct": [1] * 20 + [0] * 20,
+                        "is_training_eligible": [True] * 40,
+                    }
+                ),
+            ],
+            ignore_index=True,
+        )
+        pooled_segments = pd.concat(
+            [self.segments, pd.DataFrame({"user_id": range(100, 140), "segment_id": 0})],
+            ignore_index=True,
+        )
+        pooled = build_category_candidates(
+            pooled_panel,
+            pooled_segments,
+            profile,
+            self.categories,
+            self.rules,
+            "2025-01",
+            "2025-06",
+        ).set_index(["segment_id", "category_id"])
+        self.assertEqual(pooled.loc[(1, 2), "support_hint"], "category_rate")
+        self.assertEqual(pooled.loc[(0, 2), "support_hint"], "local")
+        self.assertEqual(pooled.loc[(1, 2), "n_pooled_treated"], 21)
 
     def test_ml2_forecast_validation_covers_all_users_rates_and_cutoff(self):
         cats = self.categories.iloc[:1].assign(r_max_pct=2)

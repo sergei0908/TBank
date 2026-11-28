@@ -91,6 +91,21 @@ def build_category_candidates(
     candidates["has_local_support"] = candidates["n_train_treated"].ge(
         MIN_LOCAL_TREATED
     ) & candidates["n_train_control"].ge(MIN_LOCAL_CONTROLS)
+    pooled = candidates.groupby(["category_id", "rate_pct"])
+    candidates["n_pooled_treated"] = pooled["n_train_treated"].transform("sum")
+    candidates["n_pooled_control"] = pooled["n_train_control"].transform("sum")
+    pooled_support = candidates["n_pooled_treated"].ge(MIN_LOCAL_TREATED) & candidates[
+        "n_pooled_control"
+    ].ge(MIN_LOCAL_CONTROLS)
+    candidates["support_hint"] = pd.Series(
+        np.select(
+            [candidates["has_local_support"], pooled_support],
+            ["local", "category_rate"],
+            default="insufficient",
+        ),
+        dtype="string",
+        index=candidates.index,
+    )
     return candidates.sort_values([*keys, "rate_pct"]).reset_index(drop=True)
 
 
@@ -184,6 +199,9 @@ def _summary(
                 ].to_dict(orient="records"),
                 "n_rate_candidates": len(options),
                 "n_local_support_candidates": int(options["has_local_support"].sum()),
+                "n_category_rate_candidates": int(
+                    options["support_hint"].eq("category_rate").sum()
+                ),
             }
         )
     return stats

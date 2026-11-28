@@ -1,15 +1,14 @@
 {
   "independent_budget_rub": 383128.15,
   "pipeline_budget_rub": 383128.15,
-  "budget_difference_rub": 0.003087,
+  "budget_difference_rub": -0.0,
   "budget_matches": true,
-  "nominal_cost_verified": null,
-  "expected_cashback_verified": null,
-  "incremental_profit_verified": null,
-  "segment_consistency_verified": null,
-  "baseline_comparison_verified": null,
+  "nominal_cost_verified": true,
+  "expected_cashback_verified": true,
+  "incremental_profit_verified": true,
+  "segment_consistency_verified": true,
+  "baseline_comparison_verified": true,
   "warnings": [
-    "budget rule: 0.2500% x 3 months x monthly organic base 51,083,753.75 RUB (2024, amount>0, eligible, error rows included, /12)",
-    "T7 fields stay null until recommendations.parquet and submission.csv exist"
+    "4 из 9 выбранных предложений имеют прибыль по модели > 0, но отрицательную по истории 2025 с поправкой на базу: сегм.1 Такси 1%, сегм.2 Такси 1%, сегм.2 Путешествия 2%, сегм.3 Такси 1%. Это 69% прогнозной прибыли."
   ]
 }

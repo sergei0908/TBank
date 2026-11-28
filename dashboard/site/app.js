@@ -1,11 +1,17 @@
 "use strict";
 const pages = {
-  overview: "Overview",
-  segments: "Customer Segments",
-  strategy: "Cashback Strategy",
-  simulator: "What-if Simulator",
-  quality: "Model Quality",
+  overview: "Обзор",
+  segments: "Сегменты клиентов",
+  strategy: "Стратегия кешбэка",
+  simulator: "Симулятор сценариев",
+  quality: "Качество модели",
 };
+const modelNames = {
+  seasonal_naive: "Сезонный прогноз",
+  statistical_uplift: "Статистическая оценка эффекта",
+  catboost_s_learner: "Оценка эффекта на CatBoost",
+};
+const modelName = modelNames[DATA.model] ?? "Модель не указана";
 const state = {
   segment: "all",
   category: "all",
@@ -244,11 +250,11 @@ function overview() {
   const first = cards(
     [
       card("Бюджет кешбэка", rub(limit), "Лимит на квартал"),
-      card("Инкрементальная выручка", rub(t.rev), "Маржа × uplift"),
+      card("Инкрементальная выручка", rub(t.rev), "Маржа × дополнительный оборот"),
       card("Модельная доп. прибыль", rub(t.profit), "Прогноз на квартал", true),
-      card("ROI модели", t.roi, "Прибыль / ожидаемые выплаты"),
+      card("Рентабельность выплат", t.roi, "Прибыль / ожидаемые выплаты"),
       card(
-        "Номинальная стоимость офферов",
+        "Номинальная стоимость предложений",
         rub(t.cost),
         pct((t.cost / limit) * 100) + " лимита",
       ),
@@ -287,7 +293,7 @@ function overview() {
     '<section class="panel dark cta"><small>Главный вывод</small><h2>Модельная доп. прибыль <span class="accent">' +
     rub(t.profit) +
     "</span></h2>" +
-    pair("ROI модели", t.roi) +
+    pair("Рентабельность выплат", t.roi) +
     pair("Номинальная стоимость", rub(t.cost)) +
     pair("Ожидаемые выплаты", rub(t.pay)) +
     pair("Остаток лимита", rub(limit - t.cost)) +
@@ -297,7 +303,7 @@ function overview() {
     first +
     grid(
       section(
-        "Экономика выбранных офферов",
+        "Экономика выбранных предложений",
         "Доп. выручка − ожидаемые выплаты = доп. прибыль, тыс. ₽",
         waterfall,
       ),
@@ -312,7 +318,7 @@ function overview() {
       ),
       section(
         "Вклад категорий в доп. прибыль",
-        "Прогноз по выбранным офферам, тыс. ₽",
+        "Прогноз по выбранным предложениям, тыс. ₽",
         bars(by(rows, "category_name", "incremental_profit_rub")) +
           "<h3>Доля прибыли по сегментам</h3>" +
           bars(
@@ -410,7 +416,7 @@ function segments() {
         card("Сегментов", groups.length, "3 группы с историей + cold start"),
         card("Клиентов в анализе", money(summary.n_clients_total)),
         card(
-          "Охват офферами",
+          "Охват предложениями",
           pct(summary.coverage_pct),
           money(t.clients) + " клиентов",
           true,
@@ -432,7 +438,7 @@ function segments() {
     ) +
     section(
       "Где кешбэк работает",
-      "Прогноз прибыли по выбранным офферам, тыс. ₽",
+      "Прогноз прибыли по выбранным предложениям, тыс. ₽",
       heat,
     ) +
     section(
@@ -445,7 +451,7 @@ function segments() {
           "Доля прибыли",
           "Средний чек",
           "Траты/мес",
-          "Офферов",
+          "Предложений",
         ],
         groups.map((g) => [
           groupName(g.segment_id),
@@ -477,7 +483,7 @@ function strategy() {
       "Сегмент",
       "Ставка",
       "Доп. прибыль, тыс. ₽",
-      "Uplift, млн ₽",
+      "Дополнительный оборот, млн ₽",
       "Клиентов",
       "Статус",
     ],
@@ -492,7 +498,7 @@ function strategy() {
       '<b class="positive">+' + k(o.incremental_profit_rub) + "</b>",
       money(o.uplift_rub / 1e6, 2),
       o.n_clients,
-      "Выбрано MILP",
+      "Выбор оптимизатора",
     ]),
   );
   const amounts = by(rows, "category_name", "incremental_profit_rub").map(
@@ -536,8 +542,8 @@ function strategy() {
   return (
     cards(
       [
-        card("Выбранных офферов", rows.length, "Сегмент × категория"),
-        card("Модельная доп. прибыль", rub(t.profit), "ROI " + t.roi, true),
+        card("Выбранных предложений", rows.length, "Сегмент × категория"),
+        card("Модельная доп. прибыль", rub(t.profit), "Рентабельность выплат " + t.roi, true),
         card(
           "Покрытие клиентской базы",
           pct((100 * t.clients) / summary.n_clients_total),
@@ -548,8 +554,8 @@ function strategy() {
     ) +
     section(
       "Рекомендации по категориям",
-      "Нажмите категорию, чтобы посмотреть детали оффера.",
-      rows.length ? recTable : "Нет офферов для выбранных фильтров.",
+      "Нажмите категорию, чтобы посмотреть детали предложения.",
+      rows.length ? recTable : "Нет предложений для выбранных фильтров.",
     ) +
     grid(
       section(
@@ -559,7 +565,7 @@ function strategy() {
       ),
       section(
         "Распределение выбранных ставок",
-        "Количество офферов по ставке",
+        "Количество предложений по ставке",
         '<div class="rateplot">' +
           rates
             .map(
@@ -600,9 +606,9 @@ function strategy() {
         "Полная утверждённая стратегия",
         "<h2>" +
           original.length +
-          " офферов · " +
+          " предложений · " +
           rub(summary.incremental_profit_rub) +
-          '</h2><div class="actions"><a class="action" download href="./submission.csv">Скачать итоговый CSV</a>' +
+          '</h2><div class="actions"><a class="action" download href="./submission.csv">Скачать файл для сдачи (CSV)</a>' +
           link("simulator", "Проверить в симуляторе", true) +
           "</div>",
         "dark",
@@ -618,7 +624,7 @@ function simulator() {
     limit = (summary.total_budget_rub * state.limit) / 100;
   const controls = section(
     "Лимит бюджета",
-    "MILP · максимум прогнозной прибыли",
+    "Максимизация прогнозной прибыли",
     "<h2>" +
       rub(limit) +
       "</h2>" +
@@ -634,7 +640,7 @@ function simulator() {
       ) +
       "<h3>Ограничения и результат</h3>" +
       pair("Клиентов", money(t.clients)) +
-      pair("Офферов", rows.length) +
+      pair("Предложений", rows.length) +
       '<div class="tags">' +
       [...new Set(rows.map((o) => o.category_name))]
         .map((c) => '<span class="tag">' + c + "</span>")
@@ -652,7 +658,7 @@ function simulator() {
         card(
           "Дополнительная прибыль",
           rub(t.profit),
-          "ROI модели " + t.roi,
+          "Рентабельность выплат " + t.roi,
           true,
         ),
       ],
@@ -660,7 +666,7 @@ function simulator() {
     ) +
     section(
       "Прогноз оборота на квартал",
-      "Суммы за месяц по выбранным офферам",
+      "Суммы за месяц по выбранным предложениям",
       forecast(rows, true),
     );
   return (
@@ -692,14 +698,14 @@ function simulator() {
       "Контроль перед запуском",
       "Результат проверки утверждённой сдачи",
       pair(
-        "Официальный валидатор",
-        validation.official_validator_passed ? "Пройден" : "Требует проверки",
+        "Официальная проверка",
+        validation.official_validator_passed ? "Пройдена" : "Требует проверки",
       ) +
         pair(
           "Ошибки / предупреждения",
           validation.errors.length + " / " + validation.warnings.length,
         ) +
-        '<p class="note">Сценарии показывают альтернативный выбор офферов. Файл для сдачи привязан к базовой стратегии.</p>',
+        '<p class="note">Сценарии показывают альтернативный выбор предложений. Файл для сдачи привязан к базовой стратегии.</p>',
     )
   );
 }
@@ -709,20 +715,20 @@ function quality() {
   return (
     cards(
       [
-        card("Выбранная модель", DATA.model, "Прогноз Q4 2025", true),
+        card("Выбранная модель", modelName, "Прогноз на IV квартал 2025 года", true),
         card(
-          "Поддержанные сценарии",
+          "Сценарии с исторической поддержкой",
           supported + " / " + all,
           "Включая контрольные ставки",
         ),
         card(
-          "Выбранные офферы",
+          "Выбранные предложения",
           original.length,
           "Все с исторической поддержкой",
         ),
         card(
-          "Официальный валидатор",
-          validation.official_validator_passed ? "Пройден" : "Ошибка",
+          "Официальная проверка",
+          validation.official_validator_passed ? "Пройдена" : "Ошибка",
           money(validation.n_submission_rows) + " строк",
         ),
       ],
@@ -744,8 +750,8 @@ function quality() {
             "Валидатор OK",
           ],
           [
-            "Оптимизатор MILP",
-            original.length + " офферов",
+            "Оптимизатор бюджета",
+            original.length + " предложений",
             "—",
             "Оптимум найден",
           ],
@@ -764,7 +770,7 @@ function quality() {
       section(
         "Что известно о данных",
         "Характеристики расчёта",
-        pair("Модель", DATA.model) +
+        pair("Модель", modelName) +
           pair("История заканчивается", "30.09.2025") +
           pair("Прогнозный горизонт", "3 месяца") +
           pair("База клиентов", money(summary.n_clients_total)),
@@ -772,10 +778,10 @@ function quality() {
     ) +
     grid(
       section(
-        "Покрытие сегментов выбранными офферами",
+        "Покрытие сегментов выбранными предложениями",
         "Состав финальной стратегии",
         table(
-          ["Сегмент", "Клиентов", "Офферов"],
+          ["Сегмент", "Клиентов", "Предложений"],
           groups.map((g) => [
             groupName(g.segment_id),
             g.n_clients,
@@ -811,7 +817,7 @@ function render() {
         "</a>",
     )
     .join("");
-  const chips = [chip("Период · Q4 2025")];
+  const chips = [chip("Период · IV квартал 2025")];
   if (page === "overview" || page === "strategy")
     chips.push(selector("Сегмент", "segment", segmentOptions));
   if (page === "strategy")
@@ -832,9 +838,11 @@ function render() {
       chip("Тип сегмента · Поведенческий"),
     );
   if (page === "simulator" || page === "quality")
-    chips.push(chip("Модель · " + DATA.model));
+    chips.push(chip("Модель · " + modelName));
   if (page !== "simulator") chips.push(chip("Сценарий бюджета · Базовый"));
-  document.querySelector("#main").innerHTML =
+  const main = document.querySelector("#main");
+  main.dataset.page = page;
+  main.innerHTML =
     '<h1 class="sr">' +
     pages[page] +
     '</h1><div class="filters">' +
@@ -843,9 +851,9 @@ function render() {
     { overview, segments, strategy, simulator, quality }[page]();
 }
 document.querySelector("#valid").textContent = validation.is_valid
-  ? "Submission: валиден"
-  : "Проверка не пройдена";
-document.querySelector("#source").textContent = DATA.run;
+  ? "Файл для сдачи прошёл проверку"
+  : "Файл для сдачи не прошёл проверку";
+document.querySelector("#source").textContent = "Номер расчёта — " + DATA.run;
 document.addEventListener("change", (e) => {
   const select = e.target.closest("select[data-key]");
   if (!select) return;

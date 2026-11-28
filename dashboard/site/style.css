@@ -88,6 +88,7 @@ nav a[aria-current="page"],
   margin: 0 0 15px;
   color: var(--muted);
   font-size: 13px;
+  flex-wrap: wrap;
 }
 .status span,
 .badge {
@@ -135,6 +136,14 @@ select {
 }
 .kpis {
   grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+}
+#main[data-page="quality"] {
+  padding-top: clamp(16px, 2.5vw, 28px);
+}
+[data-page="quality"] .kpi.dark strong {
+  font-size: clamp(14px, 2vw, 26px);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 .grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
